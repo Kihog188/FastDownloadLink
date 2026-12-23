@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downloads_title">Danh sách tải</string>
+    <string name="downloads_tab_active">Đang tải</string>
+    <string name="downloads_tab_done">Đã tải</string>
+    <string name="downloads_active_empty">Chưa có lượt tải</string>
+    <string name="downloads_done_empty">Chưa có file nào</string>
+    <string name="downloads_notifications_off">Thông báo đang tắt</string>
+    <string name="downloads_action_enable">Bật</string>
+
+    <string name="downloads_eta">còn %1$s</string>
+    <string name="downloads_status_updating">Đang cập nhật…</string>
+    <string name="downloads_action_download_again">Tải lại</string>
+    <string name="downloads_cd_cancel">Hủy</string>
+    <string name="downloads_cd_remove">Xóa</string>
+    <string name="downloads_cd_more">Tùy chọn khác</string>
+    <string name="downloads_file_missing">Không còn file</string>
+    <string name="downloads_date_today">Hôm nay</string>
+    <string name="downloads_date_yesterday">Hôm qua</string>
+
+    <string name="downloads_menu_share">Chia sẻ</string>
+    <string name="downloads_menu_copy_link">Sao chép link</string>
+    <string name="downloads_menu_delete">Xóa</string>
+
+    <string name="downloads_dialog_delete_title">Xóa mục này?</string>
+    <string name="downloads_delete_history_only">Chỉ xóa khỏi lịch sử</string>
+    <string name="downloads_delete_with_file">Xóa cả file</string>
+    <string name="downloads_action_delete">Xóa</string>
+    <string name="downloads_action_remove_from_history">Xóa khỏi lịch sử</string>
+
+    <string name="downloads_snack_added">Đã thêm</string>
+    <string name="downloads_snack_copied">Đã sao chép</string>
+    <string name="downloads_snack_no_app">Không có ứng dụng để mở file này</string>
+    <string name="downloads_snack_engine_updated">Đã cập nhật %1$s</string>
+    <string name="downloads_snack_engine_latest">Đã là bản mới nhất</string>
+    <string name="downloads_snack_engine_failed">Cập nhật thất bại</string>
+    <string name="downloads_snack_engine_busy">Đang có lượt tải, thử lại sau</string>
+</resources>

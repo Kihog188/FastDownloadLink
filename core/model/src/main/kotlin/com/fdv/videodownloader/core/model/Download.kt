@@ -1,0 +1,58 @@
+package com.fdv.videodownloader.core.model
+
+enum class DownloadStatus {
+    QUEUED,
+    DOWNLOADING,
+    PROCESSING,
+    COMPLETED,
+    FAILED,
+    CANCELED,
+    INTERRUPTED,
+    ;
+
+    val isRunning: Boolean get() = this == DOWNLOADING || this == PROCESSING
+    val isPending: Boolean get() = this == QUEUED || isRunning
+    val canRetry: Boolean get() = this == FAILED || this == CANCELED || this == INTERRUPTED
+}
+
+/** One row of the download queue / history. Times are epoch millis. */
+data class DownloadItem(
+    val id: Long,
+    val sourceUrl: String,
+    val platform: Platform,
+    val extractorKey: String?,
+    val mediaId: String?,
+    val title: String,
+    val uploader: String?,
+    val thumbnailUrl: String?,
+    val durationSeconds: Long?,
+    val choice: FormatChoice,
+    val status: DownloadStatus,
+    val downloadedBytes: Long?,
+    val totalBytes: Long?,
+    /** MediaStore content URI, set when COMPLETED. */
+    val contentUri: String?,
+    val fileName: String?,
+    val mimeType: String?,
+    val fileSizeBytes: Long?,
+    val fileMissing: Boolean,
+    val errorCode: ErrorCode?,
+    val createdAt: Long,
+    val startedAt: Long?,
+    val completedAt: Long?,
+)
+
+/** Live, in-memory progress of a running download. */
+data class DownloadProgress(
+    /** 0f..1f, null when indeterminate (e.g. merging / converting). */
+    val fraction: Float?,
+    val bytesPerSecond: Long?,
+    val etaSeconds: Long?,
+    val downloadedBytes: Long?,
+    val totalBytes: Long?,
+)
+
+data class ActiveDownload(
+    val item: DownloadItem,
+    val progress: DownloadProgress?,
+)

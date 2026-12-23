@@ -1,0 +1,53 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+.kotlin/
+
+# Local config / secrets (never commit)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+google-services.json
+.env
+.env.*
+
+# Android build output
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.project
+.classpath
+.settings/
+bin/
+
+# Logs / OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Internal workspace (agent department + working docs) — kept local, never published
+.claude/
+CLAUDE.md
+docs/
+
+# Release artifacts / encoded signing material
+dist/
+*.base64
+*.b64
+SHA256SUMS.txt

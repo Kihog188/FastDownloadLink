@@ -1,0 +1,4 @@
+{"id":"7301234567890123456","title":"","uploader":"someone","duration":15,"extractor_key":"TikTok","webpage_url":"https://www.tiktok.com/@someone/video/7301234567890123456","formats":[
+{"format_id":"bytevc1_1080p_1","ext":"mp4","vcodec":"h265","acodec":"aac","width":1080,"height":1920,"filesize":4100000},
+{"format_id":"h264_540p_1","ext":"mp4","width":576,"height":1024,"filesize":2100000}
+]}

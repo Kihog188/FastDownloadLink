@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_engine">yt-dlp engine</string>
+    <string name="settings_action_update">Update</string>
+    <string name="settings_engine_checking">Checking…</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_source">Source code</string>
+    <string name="settings_licenses">Licenses</string>
+    <string name="licenses_rights_notice">Only download content you have the right to download.</string>
+    <string name="settings_cd_back">Back</string>
+
+    <string name="settings_snack_engine_updated">Updated to %1$s</string>
+    <string name="settings_snack_engine_latest">Already up to date</string>
+    <string name="settings_snack_engine_failed">Update failed</string>
+    <string name="settings_snack_engine_busy">Downloads in progress, try again later</string>
+</resources>

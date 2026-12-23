@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_tab_active">Downloading</string>
+    <string name="downloads_tab_done">Downloaded</string>
+    <string name="downloads_active_empty">No downloads</string>
+    <string name="downloads_done_empty">No files yet</string>
+    <string name="downloads_notifications_off">Notifications are off</string>
+    <string name="downloads_action_enable">Turn on</string>
+
+    <!-- Rows -->
+    <string name="downloads_quality_video" translatable="false">%1$dp</string>
+    <string name="downloads_format_m4a" translatable="false">M4A</string>
+    <string name="downloads_format_mp3" translatable="false">MP3</string>
+    <string name="downloads_eta">%1$s left</string>
+    <string name="downloads_status_updating">Updating…</string>
+    <string name="downloads_action_download_again">Download again</string>
+    <string name="downloads_cd_cancel">Cancel</string>
+    <string name="downloads_cd_remove">Remove</string>
+    <string name="downloads_cd_more">More options</string>
+    <string name="downloads_file_missing">File not found</string>
+    <string name="downloads_date_today">Today</string>
+    <string name="downloads_date_yesterday">Yesterday</string>
+
+    <!-- Menu -->
+    <string name="downloads_menu_share">Share</string>
+    <string name="downloads_menu_copy_link">Copy link</string>
+    <string name="downloads_menu_delete">Delete</string>
+
+    <!-- Dialogs -->
+    <string name="downloads_dialog_delete_title">Delete this item?</string>
+    <string name="downloads_delete_history_only">Remove from history only</string>
+    <string name="downloads_delete_with_file">Also delete file</string>
+    <string name="downloads_action_delete">Delete</string>
+    <string name="downloads_action_remove_from_history">Remove from history</string>
+
+    <!-- Snackbar -->
+    <string name="downloads_snack_added">Added</string>
+    <string name="downloads_snack_copied">Copied</string>
+    <string name="downloads_snack_no_app">No app can open this file</string>
+    <string name="downloads_snack_engine_updated">Updated to %1$s</string>
+    <string name="downloads_snack_engine_latest">Already up to date</string>
+    <string name="downloads_snack_engine_failed">Update failed</string>
+    <string name="downloads_snack_engine_busy">Downloads in progress, try again later</string>
+</resources>

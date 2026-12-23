@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="platform_other">Khác</string>
+
+    <string name="status_waiting">Đang chờ</string>
+    <string name="status_downloading">Đang tải</string>
+    <string name="status_processing">Đang xử lý</string>
+    <string name="status_completed">Hoàn tất</string>
+    <string name="status_failed">Lỗi</string>
+    <string name="status_cancelled">Đã hủy</string>
+    <string name="status_interrupted">Bị gián đoạn</string>
+
+    <string name="error_invalid_url">Link không hợp lệ</string>
+    <string name="error_unsupported_url">Chưa hỗ trợ trang này</string>
+    <string name="error_playlist_not_supported">Chưa hỗ trợ playlist</string>
+    <string name="error_login_required">Nội dung yêu cầu đăng nhập. Chỉ hỗ trợ nội dung công khai.</string>
+    <string name="error_private_or_removed">Nội dung riêng tư hoặc đã bị xóa</string>
+    <string name="error_geo_blocked">Nội dung không khả dụng ở khu vực của bạn</string>
+    <string name="error_drm_protected">Nội dung có DRM, không thể tải</string>
+    <string name="error_live_not_supported">Chưa hỗ trợ video đang phát trực tiếp</string>
+    <string name="error_extractor">Không lấy được video</string>
+    <string name="error_network">Lỗi kết nối</string>
+    <string name="error_timeout">Hết thời gian chờ</string>
+    <string name="error_no_space">Không đủ bộ nhớ</string>
+    <string name="error_storage_permission_denied">Cần quyền bộ nhớ để lưu file</string>
+    <string name="error_postprocess">Lỗi xử lý file</string>
+    <string name="error_unknown">Đã xảy ra lỗi</string>
+
+    <string name="action_retry">Thử lại</string>
+    <string name="action_update_engine">Cập nhật</string>
+    <string name="action_open_settings">Mở cài đặt</string>
+    <string name="action_cancel">Hủy</string>
+</resources>

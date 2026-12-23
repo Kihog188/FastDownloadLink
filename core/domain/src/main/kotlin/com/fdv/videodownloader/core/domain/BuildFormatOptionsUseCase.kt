@@ -1,0 +1,86 @@
+package com.fdv.videodownloader.core.domain
+
+import com.fdv.videodownloader.core.model.AudioContainer
+import com.fdv.videodownloader.core.model.FormatChoice
+import com.fdv.videodownloader.core.model.FormatOption
+import com.fdv.videodownloader.core.model.FormatOptions
+import com.fdv.videodownloader.core.model.MediaFormat
+import com.fdv.videodownloader.core.model.MediaInfo
+import javax.inject.Inject
+
+/**
+ * Builds the rows of the format sheet.
+ *
+ * - Video: real heights (short side, see YtDlpInfoJson mapping) in 1..1080, distinct, descending. Formats
+ *   without a known height are not listed (the sheet needs a "<height>p" label).
+ * - Estimate per height: best video at that height (H.264 preferred, like `-S vcodec:h264`) + best audio
+ *   (m4a preferred) unless the video stream already has audio. Any missing size -> null (UI hides it).
+ * - Audio: always M4A then MP3. M4A = best m4a audio size; MP3 = duration * 192 kbps / 8.
+ * - Preselection: no previous choice -> highest video; previous video H -> highest available <= H, otherwise
+ *   the lowest available; previous audio -> same container. No video rows -> M4A.
+ */
+class BuildFormatOptionsUseCase @Inject constructor() {
+
+    operator fun invoke(info: MediaInfo, lastChoice: FormatChoice?): FormatOptions {
+        val videoFormats = info.formats.filter { it.hasVideo && (it.height ?: 0) in 1..FormatChoice.MAX_VIDEO_HEIGHT }
+        val bestAudio = bestAudio(info.formats)
+
+        val heights = videoFormats.mapNotNull { it.height }.distinct().sortedDescending()
+        val video = heights.map { height ->
+            FormatOption(FormatChoice.Video(height), estimateVideo(videoFormats.filter { it.height == height }, bestAudio))
+        }
+        val audio = listOf(
+            FormatOption(FormatChoice.Audio(AudioContainer.M4A), bestM4a(info.formats)?.fileSizeBytes),
+            FormatOption(FormatChoice.Audio(AudioContainer.MP3), info.durationSeconds?.let { it * MP3_BYTES_PER_SECOND }),
+        )
+        return FormatOptions(video = video, audio = audio, preselected = preselect(heights, lastChoice))
+    }
+
+    private fun preselect(heights: List<Int>, lastChoice: FormatChoice?): FormatChoice {
+        val fallback: FormatChoice = heights.firstOrNull()?.let { FormatChoice.Video(it) }
+            ?: FormatChoice.Audio(AudioContainer.M4A)
+        return when (lastChoice) {
+            null -> fallback
+            is FormatChoice.Audio -> lastChoice
+            is FormatChoice.Video -> {
+                if (heights.isEmpty()) {
+                    fallback
+                } else {
+                    FormatChoice.Video(heights.firstOrNull { it <= lastChoice.height } ?: heights.last())
+                }
+            }
+        }
+    }
+
+    private fun estimateVideo(atHeight: List<MediaFormat>, bestAudio: MediaFormat?): Long? {
+        val best = atHeight.maxWithOrNull(
+            compareBy<MediaFormat> { it.isH264() }
+                .thenBy { it.hasAudio }
+                .thenBy { it.bitrateKbps ?: 0.0 }
+                .thenBy { it.fileSizeBytes ?: 0L },
+        ) ?: return null
+        val videoSize = best.fileSizeBytes ?: return null
+        if (best.hasAudio) return videoSize
+        val audioSize = bestAudio?.fileSizeBytes ?: return null
+        return videoSize + audioSize
+    }
+
+    private fun audioOnly(formats: List<MediaFormat>) = formats.filter { it.hasAudio && !it.hasVideo }
+
+    private fun bestAudio(formats: List<MediaFormat>): MediaFormat? =
+        audioOnly(formats).maxWithOrNull(compareBy<MediaFormat> { it.isM4a() }.thenBy { it.bitrateKbps ?: 0.0 })
+
+    private fun bestM4a(formats: List<MediaFormat>): MediaFormat? =
+        audioOnly(formats).filter { it.isM4a() }.maxByOrNull { it.bitrateKbps ?: 0.0 }
+
+    private fun MediaFormat.isH264(): Boolean =
+        videoCodec?.let { it.startsWith("avc", ignoreCase = true) || it.startsWith("h264", ignoreCase = true) } == true
+
+    private fun MediaFormat.isM4a(): Boolean =
+        ext.equals("m4a", ignoreCase = true) || audioCodec?.startsWith("mp4a", ignoreCase = true) == true
+
+    companion object {
+        /** 192 kbps / 8 bits. */
+        const val MP3_BYTES_PER_SECOND: Long = FormatChoice.MP3_BITRATE_KBPS * 1000L / 8
+    }
+}

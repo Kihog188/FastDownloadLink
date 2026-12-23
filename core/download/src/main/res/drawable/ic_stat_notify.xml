@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Notification small icon: the "F arrow" logo, white on transparent.
+    Derived from the launcher artwork: centred on (54,54), scaled 0.4 into a 24dp canvas,
+    stroke 8 -> 3.2. Artwork occupies the 20x20dp live area (2dp padding on every side).
+    Lives in core:download because DownloadNotifier (this module) posts the notifications;
+    app can also reference it.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M19.6,3.6H8.4V20.4"
+        android:strokeWidth="3.2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M8.4,10.8H16.4"
+        android:strokeWidth="3.2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M4.4,16.4L8.4,20.4L12.4,16.4"
+        android:strokeWidth="3.2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

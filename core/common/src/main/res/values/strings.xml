@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Platform labels (text only, no logos) -->
+    <string name="platform_youtube" translatable="false">YouTube</string>
+    <string name="platform_tiktok" translatable="false">TikTok</string>
+    <string name="platform_x" translatable="false">X</string>
+    <string name="platform_instagram" translatable="false">Instagram</string>
+    <string name="platform_facebook" translatable="false">Facebook</string>
+    <string name="platform_other">Other</string>
+
+    <!-- Download status -->
+    <string name="status_waiting">Waiting</string>
+    <string name="status_downloading">Downloading</string>
+    <string name="status_processing">Processing</string>
+    <string name="status_completed">Done</string>
+    <string name="status_failed">Failed</string>
+    <string name="status_cancelled">Cancelled</string>
+    <string name="status_interrupted">Interrupted</string>
+
+    <!-- Error messages: one short sentence each -->
+    <string name="error_invalid_url">Invalid link</string>
+    <string name="error_unsupported_url">This site isn\'t supported</string>
+    <string name="error_playlist_not_supported">Playlists aren\'t supported</string>
+    <string name="error_login_required">Login required. Only public content is supported.</string>
+    <string name="error_private_or_removed">Content is private or removed</string>
+    <string name="error_geo_blocked">Not available in your region</string>
+    <string name="error_drm_protected">DRM-protected content can\'t be downloaded</string>
+    <string name="error_live_not_supported">Live streams aren\'t supported</string>
+    <string name="error_extractor">Couldn\'t get the video</string>
+    <string name="error_network">Connection error</string>
+    <string name="error_timeout">Timed out</string>
+    <string name="error_no_space">Not enough storage</string>
+    <string name="error_storage_permission_denied">Storage permission is needed to save files</string>
+    <string name="error_postprocess">Couldn\'t process the file</string>
+    <string name="error_unknown">Something went wrong</string>
+
+    <!-- Shared actions -->
+    <string name="action_retry">Retry</string>
+    <string name="action_update_engine">Update</string>
+    <string name="action_open_settings">Open settings</string>
+    <string name="action_cancel">Cancel</string>
+</resources>

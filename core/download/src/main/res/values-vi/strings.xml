@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_channel_progress">Tiến độ tải</string>
+    <string name="notif_channel_result">Kết quả tải</string>
+    <plurals name="notif_downloading">
+        <item quantity="other">Đang tải %d mục</item>
+    </plurals>
+    <string name="notif_done">Đã tải xong</string>
+    <string name="notif_failed">Tải thất bại · %1$s</string>
+    <string name="notif_cancel_all">Hủy tất cả</string>
+</resources>

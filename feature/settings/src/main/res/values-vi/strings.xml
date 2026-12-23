@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Cài đặt</string>
+    <string name="settings_engine">Engine yt-dlp</string>
+    <string name="settings_action_update">Cập nhật</string>
+    <string name="settings_engine_checking">Đang kiểm tra…</string>
+    <string name="settings_version">Phiên bản</string>
+    <string name="settings_source">Mã nguồn</string>
+    <string name="settings_licenses">Giấy phép</string>
+    <string name="licenses_rights_notice">Chỉ tải nội dung bạn có quyền tải.</string>
+    <string name="settings_cd_back">Quay lại</string>
+
+    <string name="settings_snack_engine_updated">Đã cập nhật %1$s</string>
+    <string name="settings_snack_engine_latest">Đã là bản mới nhất</string>
+    <string name="settings_snack_engine_failed">Cập nhật thất bại</string>
+    <string name="settings_snack_engine_busy">Đang có lượt tải, thử lại sau</string>
+</resources>

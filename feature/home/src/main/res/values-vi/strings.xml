@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_link_placeholder">Dán link video</string>
+    <string name="home_action_paste">Dán</string>
+    <string name="home_cd_clear_link">Xóa link</string>
+    <string name="home_action_download">Tải</string>
+    <string name="home_status_updating">Đang cập nhật…</string>
+
+    <string name="home_format_group_video">Video</string>
+    <string name="home_format_group_audio">Âm thanh</string>
+    <string name="home_action_start_download">Tải xuống</string>
+
+    <string name="home_dialog_already_downloaded">Đã tải video này. Tải lại?</string>
+    <string name="home_action_open">Mở</string>
+    <string name="home_action_download_again">Tải lại</string>
+
+    <string name="home_snack_added">Đã thêm</string>
+    <string name="home_snack_view">Xem</string>
+    <string name="home_snack_no_link">Không tìm thấy link</string>
+    <string name="home_snack_engine_updated">Đã cập nhật %1$s</string>
+    <string name="home_snack_engine_latest">Đã là bản mới nhất</string>
+    <string name="home_snack_engine_failed">Cập nhật thất bại</string>
+    <string name="home_snack_engine_busy">Đang có lượt tải, thử lại sau</string>
+    <string name="home_snack_no_app">Không có ứng dụng để mở file này</string>
+    <string name="home_snack_file_missing">Không còn file</string>
+</resources>

@@ -1,0 +1,98 @@
+package com.fdv.videodownloader.core.data.queue
+
+import com.fdv.videodownloader.core.data.mapper.asModel
+import com.fdv.videodownloader.core.data.mapper.toEnumOrNull
+import com.fdv.videodownloader.core.data.storage.SavedMedia
+import com.fdv.videodownloader.core.data.storage.TempFileStore
+import com.fdv.videodownloader.core.database.dao.DownloadItemDao
+import com.fdv.videodownloader.core.model.DownloadItem
+import com.fdv.videodownloader.core.model.DownloadStatus
+import com.fdv.videodownloader.core.model.ErrorCode
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+
+/** A QUEUED row plus the URL to hand to the engine. */
+data class QueuedDownload(
+    val item: DownloadItem,
+    val normalizedUrl: String,
+)
+
+/**
+ * Persistence surface used by DownloadQueueManager (core:download). Lets core:download stay off
+ * core:database and lets the queue be
+ * unit-tested with an in-memory fake. Not meant for features.
+ *
+ * All transitions are conditional on the current status; Boolean results tell whether they applied.
+ */
+interface DownloadQueueStore {
+    /** Startup: DOWNLOADING/PROCESSING -> INTERRUPTED, then sweep orphan temp dirs. */
+    suspend fun reconcileAfterProcessStart(now: Long)
+
+    suspend fun nextQueued(): QueuedDownload?
+    suspend fun claim(id: Long, now: Long): Boolean
+    suspend fun markProcessing(id: Long)
+    suspend fun updateBytes(id: Long, downloadedBytes: Long?, totalBytes: Long?)
+    suspend fun markCompleted(id: Long, saved: SavedMedia, now: Long): Boolean
+    suspend fun markFailed(id: Long, code: ErrorCode, detail: String?): Boolean
+    suspend fun cancelIfQueued(id: Long): Boolean
+    suspend fun markCanceled(id: Long): Boolean
+    suspend fun cancelAllQueued()
+    suspend fun markInterrupted(id: Long): Boolean
+    suspend fun hasQueued(): Boolean
+
+    /** QUEUED + DOWNLOADING + PROCESSING. */
+    fun observePendingCount(): Flow<Int>
+}
+
+@Singleton
+class RoomDownloadQueueStore @Inject constructor(
+    private val dao: DownloadItemDao,
+    private val tempFiles: TempFileStore,
+) : DownloadQueueStore {
+
+    override suspend fun reconcileAfterProcessStart(now: Long) {
+        dao.interruptRunning()
+        val statuses = dao.getIdsAndStatuses().associate { row ->
+            row.id to (row.status.toEnumOrNull<DownloadStatus>() ?: DownloadStatus.FAILED)
+        }
+        tempFiles.sweep(statuses, now)
+    }
+
+    override suspend fun nextQueued(): QueuedDownload? =
+        dao.nextQueued()?.let { QueuedDownload(it.asModel(), it.normalizedUrl) }
+
+    override suspend fun claim(id: Long, now: Long): Boolean = dao.claim(id, now) > 0
+
+    override suspend fun markProcessing(id: Long) {
+        dao.markProcessing(id)
+    }
+
+    override suspend fun updateBytes(id: Long, downloadedBytes: Long?, totalBytes: Long?) {
+        dao.updateBytes(id, downloadedBytes, totalBytes)
+    }
+
+    override suspend fun markCompleted(id: Long, saved: SavedMedia, now: Long): Boolean =
+        dao.markCompleted(id, saved.contentUri, saved.displayName, saved.mimeType, saved.sizeBytes, now) > 0
+
+    override suspend fun markFailed(id: Long, code: ErrorCode, detail: String?): Boolean =
+        dao.markFailed(id, code.name, detail?.take(MAX_DETAIL)) > 0
+
+    override suspend fun cancelIfQueued(id: Long): Boolean = dao.cancelIfQueued(id) > 0
+
+    override suspend fun markCanceled(id: Long): Boolean = dao.markCanceled(id) > 0
+
+    override suspend fun cancelAllQueued() {
+        dao.cancelAllQueued()
+    }
+
+    override suspend fun markInterrupted(id: Long): Boolean = dao.markInterrupted(id) > 0
+
+    override suspend fun hasQueued(): Boolean = dao.hasQueued()
+
+    override fun observePendingCount(): Flow<Int> = dao.observePendingCount()
+
+    private companion object {
+        const val MAX_DETAIL = 2_048
+    }
+}

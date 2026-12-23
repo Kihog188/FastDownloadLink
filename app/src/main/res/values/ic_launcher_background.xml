@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher icon background layer. Equals the light theme primary color. Not used for night mode. -->
+    <color name="ic_launcher_background">#FF0F766E</color>
+</resources>
