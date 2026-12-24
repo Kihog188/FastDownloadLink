@@ -9,8 +9,8 @@ plugins {
 }
 
 // Base version. The final versionCode of each ABI APK is base * 10 + abiCode (see abiVersionCodes below).
-val fdvVersionCode = 2
-val fdvVersionName = "1.1.0"
+val fdvVersionCode = 3
+val fdvVersionName = "1.1.1"
 
 // Release signing. Values come from keystore.properties at the repo root (local builds, never committed)
 // or from environment variables (CI). When neither is complete, the release build is produced unsigned.
@@ -117,6 +117,7 @@ dependencies {
     implementation(projects.core.common)
     implementation(projects.core.designsystem)
     implementation(projects.core.data)
+    implementation(projects.core.domain)
     implementation(projects.core.download)
 
     implementation(projects.feature.home)

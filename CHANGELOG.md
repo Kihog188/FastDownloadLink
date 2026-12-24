@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-24
+
+### Tiếng Việt
+
+- yt-dlp được tự cập nhật ngầm khi mở app (khi chưa từng cập nhật hoặc lần cập nhật gần nhất đã quá 7 ngày). Không cần bấm "Cập nhật" trong Cài đặt trước khi tải YouTube. Nếu đang tải hoặc không có mạng, app thử lại ở lần mở sau.
+
+Ghi chú:
+- Cài đè lên 1.1.0 giữ nguyên lịch sử, hàng đợi và lựa chọn gần nhất. Không thêm quyền mới.
+
+### English
+
+- yt-dlp is updated automatically in the background on launch (when never updated or older than 7 days), so YouTube downloads work without tapping "Update" in Settings first. If a download is running or there is no network, the app tries again on the next launch.
+
+Notes:
+- Installing over 1.1.0 keeps the history, the queue and the last format choice. No new permissions.
+
 ## [1.1.0] - 2026-12-24
 
 ### Tiếng Việt

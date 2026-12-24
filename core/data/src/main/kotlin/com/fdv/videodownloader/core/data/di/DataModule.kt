@@ -8,6 +8,8 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import com.fdv.videodownloader.core.common.di.ApplicationScope
 import com.fdv.videodownloader.core.common.di.Dispatcher
 import com.fdv.videodownloader.core.common.di.FdvDispatchers
+import com.fdv.videodownloader.core.data.network.AndroidNetworkStatus
+import com.fdv.videodownloader.core.data.network.NetworkStatus
 import com.fdv.videodownloader.core.data.prefs.UserPreferencesDataSource
 import com.fdv.videodownloader.core.data.queue.DownloadQueueStore
 import com.fdv.videodownloader.core.data.queue.RoomDownloadQueueStore
@@ -15,6 +17,8 @@ import com.fdv.videodownloader.core.data.repository.DownloadRepository
 import com.fdv.videodownloader.core.data.repository.DownloadRepositoryImpl
 import com.fdv.videodownloader.core.data.repository.EngineRepository
 import com.fdv.videodownloader.core.data.repository.EngineRepositoryImpl
+import com.fdv.videodownloader.core.data.repository.EngineUpdateCheckRepository
+import com.fdv.videodownloader.core.data.repository.EngineUpdateCheckRepositoryImpl
 import com.fdv.videodownloader.core.data.repository.MediaInfoRepository
 import com.fdv.videodownloader.core.data.repository.MediaInfoRepositoryImpl
 import com.fdv.videodownloader.core.data.repository.UserPreferencesRepository
@@ -48,6 +52,12 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindEngineRepository(impl: EngineRepositoryImpl): EngineRepository
+
+    @Binds
+    abstract fun bindEngineUpdateCheckRepository(impl: EngineUpdateCheckRepositoryImpl): EngineUpdateCheckRepository
+
+    @Binds
+    abstract fun bindNetworkStatus(impl: AndroidNetworkStatus): NetworkStatus
 
     @Binds
     abstract fun bindUserPreferencesRepository(impl: UserPreferencesRepositoryImpl): UserPreferencesRepository

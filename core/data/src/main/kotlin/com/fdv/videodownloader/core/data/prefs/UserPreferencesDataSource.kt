@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.fdv.videodownloader.core.data.repository.UserPreferences
 import com.fdv.videodownloader.core.model.AudioContainer
@@ -15,6 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** Preferences DataStore "user_prefs". */
@@ -56,6 +58,14 @@ class UserPreferencesDataSource @Inject constructor(
         dataStore.edit { it[Keys.STORAGE_PERMISSION_ASKED] = true }
     }
 
+    suspend fun engineLastCheckAt(): Long? = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .first()[Keys.ENGINE_LAST_CHECK_AT]
+
+    suspend fun setEngineLastCheckAt(epochMillis: Long) {
+        dataStore.edit { it[Keys.ENGINE_LAST_CHECK_AT] = epochMillis }
+    }
+
     private fun Preferences.toUserPreferences() = UserPreferences(
         lastChoice = when (this[Keys.LAST_CHOICE_TYPE]) {
             TYPE_VIDEO -> this[Keys.LAST_VIDEO_HEIGHT]?.let { FormatChoice.Video(it) }
@@ -77,6 +87,7 @@ class UserPreferencesDataSource @Inject constructor(
         val NOTIFICATION_PERMISSION_ASKED = booleanPreferencesKey("notification_permission_asked")
         val STORAGE_PERMISSION_ASKED = booleanPreferencesKey("storage_permission_asked")
         val MAX_CONCURRENT = intPreferencesKey("max_concurrent")
+        val ENGINE_LAST_CHECK_AT = longPreferencesKey("engine_last_check_at")
     }
 
     companion object {
