@@ -1,5 +1,7 @@
 # FastDownloadLink
 
+Simple Android app to download videos and audio from YouTube, TikTok, X, Instagram, Facebook and Pixeldrain. No ads, no tracking.
+
 [English](#english) | [Tiếng Việt](#tiếng-việt)
 
 <p>
