@@ -27,7 +27,7 @@ import com.fdv.videodownloader.core.designsystem.theme.FdvAlpha
 import com.fdv.videodownloader.core.designsystem.theme.FdvSize
 
 /**
- * 4dp linear progress (design-system.md 5.5): rounded ends, `primary` on `surfaceContainerHighest`,
+ * 4dp linear progress: rounded ends, `primary` on `surfaceContainerHighest`,
  * no gap and no stop indicator. [progress] null = indeterminate ("Processing").
  * The determinate bar exposes progressBarRangeInfo, so TalkBack reads the percentage.
  */

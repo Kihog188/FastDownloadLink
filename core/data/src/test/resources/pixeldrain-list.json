@@ -1,0 +1,6 @@
+{"success":true,"id":"ListId01","title":"Sample list 2024","date_created":"2024-07-20T10:00:00.000Z","file_count":4,"files":[
+{"detail_href":"/file/Fi1eAAAA/info","description":"","id":"Fi1eAAAA","name":"01.01 Sample clip (A).mp4","size":170000000,"mime_type":"video/mp4","thumbnail_href":"/file/Fi1eAAAA/thumbnail","availability":"","availability_message":"","can_download":true},
+{"detail_href":"/file/Zip0BBBB/info","description":"","id":"Zip0BBBB","name":"extras.zip","size":3000000,"mime_type":"application/zip","thumbnail_href":"/file/Zip0BBBB/thumbnail","availability":"","availability_message":"","can_download":true},
+{"detail_href":"/file/Lim0CCCC/info","description":"","id":"Lim0CCCC","name":"01.03 Sample clip (C).mp4","size":97400000,"mime_type":"video/mp4","thumbnail_href":"/file/Lim0CCCC/thumbnail","availability":"file_rate_limited_captcha_required","availability_message":"captcha","can_download":false},
+{"detail_href":"/file/Fi1eDDDD/info","description":"","id":"Fi1eDDDD","name":"01.02 Sample clip (B).mp4","size":142000000,"mime_type":"video/mp4","thumbnail_href":"/file/Fi1eDDDD/thumbnail","availability":"","availability_message":"","can_download":true}
+]}

@@ -5,6 +5,7 @@
     <string name="status_waiting">Đang chờ</string>
     <string name="status_downloading">Đang tải</string>
     <string name="status_processing">Đang xử lý</string>
+    <string name="status_converting">Đang chuyển đổi</string>
     <string name="status_completed">Hoàn tất</string>
     <string name="status_failed">Lỗi</string>
     <string name="status_cancelled">Đã hủy</string>
@@ -25,6 +26,11 @@
     <string name="error_storage_permission_denied">Cần quyền bộ nhớ để lưu file</string>
     <string name="error_postprocess">Lỗi xử lý file</string>
     <string name="error_unknown">Đã xảy ra lỗi</string>
+    <string name="error_rate_limited">Đang bị giới hạn lượt tải, thử lại sau</string>
+    <string name="error_unsupported_file">Chưa hỗ trợ loại file này</string>
+    <string name="error_no_media_in_list">Danh sách không có video hoặc âm thanh</string>
+
+    <string name="quality_original">Gốc</string>
 
     <string name="action_retry">Thử lại</string>
     <string name="action_update_engine">Cập nhật</string>

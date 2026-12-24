@@ -6,7 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
-// secondary/tertiary = primary group: there is no second accent (design-system.md 1.2).
+// secondary/tertiary = primary group: there is no second accent.
 // surfaceTint = surface disables tonal elevation overlays.
 private val LightColors = lightColorScheme(
     primary = LightPrimary,

@@ -49,8 +49,13 @@ sealed interface MediaDeleteResult {
 
 /** Publishes finished files to shared storage and manages them afterwards. */
 interface MediaStoreSaver {
-    /** @throws FdvException NO_SPACE / STORAGE_PERMISSION_DENIED / UNKNOWN. Leaves no half-written entry behind. */
-    suspend fun save(file: File, title: String, choice: FormatChoice): SavedMedia
+    /**
+     * [nameExt]: extension used only to strip a trailing ".<ext>" from an Original title (the extension the
+     * download had before a conversion); defaults to the file's own extension. Folder, MIME type and the saved
+     * extension always follow [file].
+     * @throws FdvException NO_SPACE / STORAGE_PERMISSION_DENIED / UNKNOWN. Leaves no half-written entry behind.
+     */
+    suspend fun save(file: File, title: String, choice: FormatChoice, nameExt: String? = null): SavedMedia
 
     suspend fun exists(contentUri: String): Boolean
 
@@ -70,16 +75,19 @@ class AndroidMediaStoreSaver @Inject constructor(
      * would sit in the gallery while the row becomes CANCELED. Cancellation is still honoured where it is safe:
      * [callerJob] is checked between copy chunks and right before publishing, and the entry is removed then.
      */
-    override suspend fun save(file: File, title: String, choice: FormatChoice): SavedMedia {
+    override suspend fun save(file: File, title: String, choice: FormatChoice, nameExt: String?): SavedMedia {
         val callerJob = coroutineContext[Job]
-        return withContext(ioDispatcher + NonCancellable) { saveInternal(file, title, choice, callerJob) }
+        return withContext(ioDispatcher + NonCancellable) { saveInternal(file, title, choice, nameExt, callerJob) }
     }
 
-    private suspend fun saveInternal(file: File, title: String, choice: FormatChoice, callerJob: Job?): SavedMedia {
-        val isAudio = choice is FormatChoice.Audio
-        val ext = file.extension.lowercase()
-        val mime = FileNames.mimeType(ext, isAudio)
-        val base = FileNames.baseName(title, choice)
+    private suspend fun saveInternal(
+        file: File,
+        title: String,
+        choice: FormatChoice,
+        nameExt: String?,
+        callerJob: Job?,
+    ): SavedMedia {
+        val (base, ext, mime, isAudio) = target(file, title, choice, nameExt)
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 saveScoped(file, base, ext, mime, isAudio, callerJob)
@@ -271,6 +279,20 @@ class AndroidMediaStoreSaver @Inject constructor(
         const val FOLDER = "FastDL"
         private const val COPY_BUFFER = 1 shl 20
         private const val SCAN_TIMEOUT_MS = 10_000L
+
+        /** Name (without " (n)"), extension, MIME type and collection of the entry [file] is saved as. */
+        internal data class Target(val base: String, val ext: String, val mime: String, val isAudio: Boolean)
+
+        internal fun target(file: File, title: String, choice: FormatChoice, nameExt: String?): Target {
+            val ext = FileNames.savedExtension(file.extension)
+            val isAudio = FileNames.isAudioOutput(choice, ext)
+            return Target(
+                base = FileNames.baseName(title, choice, nameExt?.let(FileNames::savedExtension) ?: ext),
+                ext = ext,
+                mime = FileNames.mimeType(ext, isAudio),
+                isAudio = isAudio,
+            )
+        }
 
         internal const val PART_PREFIX = ".fdv-"
         internal const val PART_SUFFIX = ".part"

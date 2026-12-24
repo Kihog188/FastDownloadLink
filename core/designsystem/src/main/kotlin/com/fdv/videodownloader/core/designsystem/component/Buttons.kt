@@ -17,8 +17,7 @@ import com.fdv.videodownloader.core.designsystem.theme.FdvSize
 import com.fdv.videodownloader.core.designsystem.theme.FdvSpacing
 
 /**
- * Filled primary button: full width, 48dp, pill, no icon, no shadow. At most one per screen
- * (design-system.md 5.1).
+ * Filled primary button: full width, 48dp, pill, no icon, no shadow. At most one per screen.
  */
 @Composable
 fun FdvPrimaryButton(

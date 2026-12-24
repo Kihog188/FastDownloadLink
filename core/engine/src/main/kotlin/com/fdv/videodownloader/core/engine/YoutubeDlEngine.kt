@@ -10,6 +10,7 @@ import com.fdv.videodownloader.core.model.DownloadProgress
 import com.fdv.videodownloader.core.model.EngineState
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
+import com.fdv.videodownloader.core.model.MediaExtensions
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -132,7 +133,7 @@ class YoutubeDlEngine @Inject constructor(
         awaitReady()
         val outputDir = request.outputDir.apply { mkdirs() }
         val ytRequest = YoutubeDLRequest(request.url)
-            .applyOptions(YtDlpArgs.downloadOptions(request.choice, outputDir.absolutePath))
+            .applyOptions(YtDlpArgs.downloadOptions(request.choice, outputDir.absolutePath, request.directFile))
         val destroyed = AtomicBoolean(false)
         var processingSent = false
         var lastEmitNanos = 0L
@@ -161,7 +162,11 @@ class YoutubeDlEngine @Inject constructor(
                     },
                 )
                 val file = findOutputFile(outputDir)
+                    ?.let(::withKnownExtension)
                     ?: throw FdvException(ErrorCode.UNKNOWN, "yt-dlp finished but no output file in temp dir")
+                if (request.rateLimitSignals && isNonMediaOutput(file)) {
+                    throw FdvException(ErrorCode.RATE_LIMITED, "non-media response: ${file.name}")
+                }
                 send(EngineDownloadEvent.Finished(file))
                 close()
             } catch (e: CancellationException) {
@@ -170,7 +175,7 @@ class YoutubeDlEngine @Inject constructor(
                 if (destroyed.get()) {
                     close(CancellationException("process ${request.processId} destroyed"))
                 } else {
-                    close(e.toFdvException())
+                    close(e.toFdvException(request.rateLimitSignals))
                 }
             }
         }
@@ -228,9 +233,13 @@ class YoutubeDlEngine @Inject constructor(
         }
     }
 
-    private fun Exception.toFdvException(): FdvException = when (this) {
+    private fun Exception.toFdvException(rateLimitSignals: Boolean = false): FdvException = when (this) {
         is FdvException -> this
-        is YoutubeDLException -> FdvException(YtDlpErrorMapper.map(message), YtDlpErrorMapper.shorten(message), this)
+        is YoutubeDLException -> FdvException(
+            YtDlpErrorMapper.map(message, rateLimitSignals),
+            YtDlpErrorMapper.shorten(message),
+            this,
+        )
         else -> FdvException(ErrorCode.UNKNOWN, YtDlpErrorMapper.shorten("${javaClass.name}: $message"), this)
     }
 
@@ -264,6 +273,25 @@ class YoutubeDlEngine @Inject constructor(
                         !INTERMEDIATE_FORMAT.matches(file.name)
                 }
                 ?.maxByOrNull { it.lastModified() }
+
+        /**
+         * yt-dlp names a container it cannot identify `unknown_video` (or leaves no extension). Such a file is
+         * renamed after its first bytes, so the saved file gets a real extension and MIME type. Known media
+         * extensions are kept as they are; an unrecognised file is returned unchanged.
+         */
+        internal fun withKnownExtension(file: File): File {
+            val ext = file.extension.lowercase()
+            if (ext in MediaExtensions.VIDEO || ext in MediaExtensions.AUDIO || ext in MediaExtensions.NON_MEDIA) return file
+            val sniffed = runCatching { ContainerSniffer.sniff(file) }.getOrNull() ?: return file
+            val target = File(file.parentFile, "${file.nameWithoutExtension.ifEmpty { file.name }}.$sniffed")
+            return if (!target.exists() && file.renameTo(target)) target else file
+        }
+
+        /** An error / captcha page saved instead of the file: extension is a text type, or there is none. */
+        internal fun isNonMediaOutput(file: File): Boolean {
+            val ext = file.extension.lowercase()
+            return ext.isEmpty() || ext in MediaExtensions.NON_MEDIA
+        }
 
         /** `<id>.f137.mp4`: per-format stream kept only until the merge finishes. */
         private val INTERMEDIATE_FORMAT = Regex(""".+\.f[\w-]+\.\w+$""")

@@ -1,36 +1,6 @@
 # FastDownloadLink
 
-[Tiếng Việt](#tiếng-việt) | [English](#english)
-
-## Tiếng Việt
-
-FastDownloadLink là app Android tải video và âm thanh công khai về máy. Chia sẻ link từ app khác hoặc dán link, chọn chất lượng, tải. Không quảng cáo, không thu thập dữ liệu.
-
-**Chỉ tải nội dung bạn có quyền tải.**
-
-### Nền tảng hỗ trợ
-YouTube, TikTok, X (Twitter), Instagram, Facebook. Các trang khác mà yt-dlp hỗ trợ cũng có thể dùng được. Không hỗ trợ nội dung có DRM, nội dung cần đăng nhập, livestream và playlist.
-
-### Cài đặt
-1. Vào trang [Releases](https://github.com/Kihog188/FastDownloadLink/releases) và tải APK:
-   - `FastDownloadLink-<phiên bản>-arm64-v8a.apk`: dùng cho hầu hết điện thoại.
-   - `FastDownloadLink-<phiên bản>-armeabi-v7a.apk`: chỉ dành cho máy 32-bit cũ.
-2. Kiểm tra SHA-256 của file với `SHA256SUMS.txt` trong cùng bản phát hành:
-   - Windows (PowerShell): `Get-FileHash .\FastDownloadLink-1.0.0-arm64-v8a.apk -Algorithm SHA256`
-   - macOS / Linux: `sha256sum FastDownloadLink-1.0.0-arm64-v8a.apk`
-3. Mở file APK trên điện thoại. Nếu được hỏi, cho phép trình duyệt hoặc trình quản lý file "cài ứng dụng không rõ nguồn gốc".
-
-Yêu cầu Android 8.0 trở lên. Lần mở đầu tiên app cần thêm khoảng 100–200 MB bộ nhớ để giải nén thành phần tải.
-
-Video được lưu vào `Movies/FastDL`, âm thanh vào `Music/FastDL`.
-
-### Giấy phép
-FastDownloadLink là phần mềm tự do theo giấy phép [GPL-3.0](LICENSE). Danh sách thành phần bên thứ ba và mã nguồn tương ứng: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-### Ghi công
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp): trích xuất và tải.
-- [FFmpeg](https://ffmpeg.org/): ghép hình và tiếng, chuyển đổi âm thanh.
-- [youtubedl-android](https://github.com/yausername/youtubedl-android): đóng gói yt-dlp, Python và FFmpeg cho Android.
+[English](#english) | [Tiếng Việt](#tiếng-việt)
 
 ## English
 
@@ -39,15 +9,17 @@ FastDownloadLink is an Android app that saves public videos and audio to your de
 **Only download content you have the right to download.**
 
 ### Supported platforms
-YouTube, TikTok, X (Twitter), Instagram, Facebook. Other sites supported by yt-dlp may also work. DRM-protected content, content that requires login, livestreams and playlists are not supported.
+YouTube, TikTok, X (Twitter), Instagram, Facebook, Pixeldrain (single files and lists). Other sites supported by yt-dlp may also work. DRM-protected content, content that requires login, livestreams and playlists (other than Pixeldrain lists) are not supported.
+
+Videos your phone cannot play (for example 4K HEVC 10-bit on older phones) are converted to 720p H.264 automatically after downloading.
 
 ### Install
 1. Open [Releases](https://github.com/Kihog188/FastDownloadLink/releases) and download an APK:
    - `FastDownloadLink-<version>-arm64-v8a.apk`: for most phones.
    - `FastDownloadLink-<version>-armeabi-v7a.apk`: only for older 32-bit devices.
 2. Check the file's SHA-256 against `SHA256SUMS.txt` from the same release:
-   - Windows (PowerShell): `Get-FileHash .\FastDownloadLink-1.0.0-arm64-v8a.apk -Algorithm SHA256`
-   - macOS / Linux: `sha256sum FastDownloadLink-1.0.0-arm64-v8a.apk`
+   - Windows (PowerShell): `Get-FileHash .\FastDownloadLink-<version>-arm64-v8a.apk -Algorithm SHA256`
+   - macOS / Linux: `sha256sum FastDownloadLink-<version>-arm64-v8a.apk`
 3. Open the APK on your phone. If asked, allow your browser or file manager to "install unknown apps".
 
 Requires Android 8.0 or later. On first launch the app needs about 100–200 MB of extra storage to extract its download components.
@@ -59,8 +31,40 @@ FastDownloadLink is free software under the [GPL-3.0](LICENSE). Third-party comp
 
 ### Credits
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp): extraction and download.
-- [FFmpeg](https://ffmpeg.org/): merging video and audio, audio conversion.
+- [FFmpeg](https://ffmpeg.org/): merging video and audio, audio conversion, video conversion.
 - [youtubedl-android](https://github.com/yausername/youtubedl-android): packages yt-dlp, Python and FFmpeg for Android.
+
+## Tiếng Việt
+
+FastDownloadLink là app Android tải video và âm thanh công khai về máy. Chia sẻ link từ app khác hoặc dán link, chọn chất lượng, tải. Không quảng cáo, không thu thập dữ liệu.
+
+**Chỉ tải nội dung bạn có quyền tải.**
+
+### Nền tảng hỗ trợ
+YouTube, TikTok, X (Twitter), Instagram, Facebook, Pixeldrain (một file và danh sách). Các trang khác mà yt-dlp hỗ trợ cũng có thể dùng được. Không hỗ trợ nội dung có DRM, nội dung cần đăng nhập, livestream và playlist (trừ danh sách Pixeldrain).
+
+Video mà máy không phát được (ví dụ 4K HEVC 10-bit trên máy đời cũ) được tự chuyển sang 720p H.264 sau khi tải.
+
+### Cài đặt
+1. Vào trang [Releases](https://github.com/Kihog188/FastDownloadLink/releases) và tải APK:
+   - `FastDownloadLink-<phiên bản>-arm64-v8a.apk`: dùng cho hầu hết điện thoại.
+   - `FastDownloadLink-<phiên bản>-armeabi-v7a.apk`: chỉ dành cho máy 32-bit cũ.
+2. Kiểm tra SHA-256 của file với `SHA256SUMS.txt` trong cùng bản phát hành:
+   - Windows (PowerShell): `Get-FileHash .\FastDownloadLink-<phiên bản>-arm64-v8a.apk -Algorithm SHA256`
+   - macOS / Linux: `sha256sum FastDownloadLink-<phiên bản>-arm64-v8a.apk`
+3. Mở file APK trên điện thoại. Nếu được hỏi, cho phép trình duyệt hoặc trình quản lý file "cài ứng dụng không rõ nguồn gốc".
+
+Yêu cầu Android 8.0 trở lên. Lần mở đầu tiên app cần thêm khoảng 100–200 MB bộ nhớ để giải nén thành phần tải.
+
+Video được lưu vào `Movies/FastDL`, âm thanh vào `Music/FastDL`.
+
+### Giấy phép
+FastDownloadLink là phần mềm tự do theo giấy phép [GPL-3.0](LICENSE). Danh sách thành phần bên thứ ba và mã nguồn tương ứng: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### Ghi công
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp): trích xuất và tải.
+- [FFmpeg](https://ffmpeg.org/): ghép hình và tiếng, chuyển đổi âm thanh, chuyển đổi video.
+- [youtubedl-android](https://github.com/yausername/youtubedl-android): đóng gói yt-dlp, Python và FFmpeg cho Android.
 
 ## Building from source
 

@@ -32,7 +32,7 @@ data class DownloadItemEntity(
     @ColumnInfo(name = "uploader") val uploader: String?,
     @ColumnInfo(name = "thumbnail_url") val thumbnailUrl: String?,
     @ColumnInfo(name = "duration_sec") val durationSec: Long?,
-    /** [CHOICE_VIDEO] or [CHOICE_AUDIO]. */
+    /** [CHOICE_VIDEO], [CHOICE_AUDIO] or [CHOICE_ORIGINAL] (no height / container). */
     @ColumnInfo(name = "choice_type") val choiceType: String,
     @ColumnInfo(name = "video_height") val videoHeight: Int?,
     @ColumnInfo(name = "audio_container") val audioContainer: String?,
@@ -54,6 +54,7 @@ data class DownloadItemEntity(
     companion object {
         const val CHOICE_VIDEO = "VIDEO"
         const val CHOICE_AUDIO = "AUDIO"
+        const val CHOICE_ORIGINAL = "ORIGINAL"
     }
 }
 

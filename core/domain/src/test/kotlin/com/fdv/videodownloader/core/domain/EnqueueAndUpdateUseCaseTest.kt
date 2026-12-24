@@ -65,6 +65,39 @@ class EnqueueAndUpdateUseCaseTest {
     }
 
     @Test
+    fun `file host items store the canonical page and hand the file url to the engine`() = runTest {
+        val pixeldrain = info.copy(
+            id = "AbCd1234", extractorKey = "Pixeldrain", platform = Platform.PIXELDRAIN, fileSizeBytes = 900,
+            canonicalUrl = "https://pixeldrain.com/u/AbCd1234", engineUrl = "https://pixeldrain.com/api/file/AbCd1234",
+        )
+        val pixeldrainLink = LinkParseResult.Valid("https://pixeldrain.com/api/file/AbCd1234?download", "https://pixeldrain.com/u/AbCd1234", Platform.PIXELDRAIN)
+        coEvery { repository.findCompletedDuplicate(pixeldrain, FormatChoice.Original) } returns null
+        every { storage.freeBytes() } returns 1_000
+        coEvery { repository.enqueue(any(), any(), any(), any(), any()) } returns 4
+
+        enqueue(pixeldrain, pixeldrainLink, FormatChoice.Original, estimatedBytes = 900, force = false)
+
+        coVerify {
+            repository.enqueue(
+                pixeldrain,
+                "https://pixeldrain.com/u/AbCd1234",
+                "https://pixeldrain.com/api/file/AbCd1234",
+                FormatChoice.Original,
+                null,
+            )
+        }
+        coVerify { preferences.setLastChoice(FormatChoice.Original) }
+    }
+
+    @Test
+    fun `original with a known size larger than free space is NotEnoughSpace, unknown size is allowed`() = runTest {
+        coEvery { repository.findCompletedDuplicate(any(), any()) } returns null
+        every { storage.freeBytes() } returns 100
+        assertEquals(EnqueueResult.NotEnoughSpace, enqueue.precheck(info, FormatChoice.Original, 101, force = false))
+        assertEquals(null, enqueue.precheck(info, FormatChoice.Original, null, force = false))
+    }
+
+    @Test
     fun `duplicate with existing file is reported unless forced`() = runTest {
         val existing = completedItem(3)
         coEvery { repository.findCompletedDuplicate(info, choice) } returns existing

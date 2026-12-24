@@ -123,4 +123,37 @@ class YtDlpErrorMapperTest {
         assertEquals(2_048, short.length)
         assertTrue(short.endsWith("ERROR: tail"))
     }
+
+    @Test
+    fun `rate limit signals map 403, 429 and html responses to RATE_LIMITED`() {
+        val forbidden = "ERROR: [generic] Unable to download webpage: HTTP Error 403: Forbidden"
+        val tooMany = "ERROR: unable to download video data: HTTP Error 429: Too Many Requests"
+        val html = "ERROR: Unsupported URL: https://pixeldrain.com/api/file/abc"
+        listOf(forbidden, tooMany, html).forEach {
+            assertEquals(it, ErrorCode.RATE_LIMITED, YtDlpErrorMapper.map(it, rateLimitSignals = true))
+        }
+        assertEquals(
+            ErrorCode.PRIVATE_OR_REMOVED,
+            YtDlpErrorMapper.map("ERROR: [generic] Unable to download webpage: HTTP Error 404: Not Found", rateLimitSignals = true),
+        )
+    }
+
+    @Test
+    fun `without rate limit signals the v1 mapping is unchanged`() {
+        assertEquals(
+            ErrorCode.NETWORK,
+            YtDlpErrorMapper.map("ERROR: [generic] Unable to download webpage: HTTP Error 403: Forbidden"),
+        )
+        assertEquals(ErrorCode.UNSUPPORTED_URL, YtDlpErrorMapper.map("ERROR: Unsupported URL: https://example.com/"))
+        assertEquals(ErrorCode.UNKNOWN, YtDlpErrorMapper.map("ERROR: HTTP Error 429: Too Many Requests"))
+    }
+
+    @Test
+    fun `rate limit signals only look at ERROR lines`() {
+        val stderr = """
+            WARNING: retrying after HTTP Error 429
+            ERROR: [generic] abc: timed out
+        """.trimIndent()
+        assertEquals(ErrorCode.TIMEOUT, YtDlpErrorMapper.map(stderr, rateLimitSignals = true))
+    }
 }

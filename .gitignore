@@ -41,7 +41,7 @@ bin/
 .DS_Store
 Thumbs.db
 
-# Internal workspace (agent department + working docs) — kept local, never published
+# Local-only files, not part of the published source
 .claude/
 CLAUDE.md
 docs/

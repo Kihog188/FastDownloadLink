@@ -164,7 +164,7 @@ fun FdvApp(
     }
 }
 
-/** Bottom bar (design-system.md 5.12): `surfaceContainer`, flat, outlined / filled icons, no badge. */
+/** Bottom bar: `surfaceContainer`, flat, outlined / filled icons, no badge. */
 @Composable
 private fun FdvNavigationBar(
     current: TopLevel,

@@ -6,12 +6,14 @@
     <string name="platform_x" translatable="false">X</string>
     <string name="platform_instagram" translatable="false">Instagram</string>
     <string name="platform_facebook" translatable="false">Facebook</string>
+    <string name="platform_pixeldrain" translatable="false">Pixeldrain</string>
     <string name="platform_other">Other</string>
 
     <!-- Download status -->
     <string name="status_waiting">Waiting</string>
     <string name="status_downloading">Downloading</string>
     <string name="status_processing">Processing</string>
+    <string name="status_converting">Converting</string>
     <string name="status_completed">Done</string>
     <string name="status_failed">Failed</string>
     <string name="status_cancelled">Cancelled</string>
@@ -33,6 +35,12 @@
     <string name="error_storage_permission_denied">Storage permission is needed to save files</string>
     <string name="error_postprocess">Couldn\'t process the file</string>
     <string name="error_unknown">Something went wrong</string>
+    <string name="error_rate_limited">Download limit reached, try again later</string>
+    <string name="error_unsupported_file">This file type isn\'t supported</string>
+    <string name="error_no_media_in_list">No video or audio in this list</string>
+
+    <!-- Quality label of the "download the file as is" choice -->
+    <string name="quality_original">Original</string>
 
     <!-- Shared actions -->
     <string name="action_retry">Retry</string>

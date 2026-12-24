@@ -88,9 +88,24 @@ object YtDlpErrorMapper {
         ),
     )
 
-    fun map(message: String?): ErrorCode {
+    /** Checked before [rules] when the source signals download limits through HTTP status / HTML bodies. */
+    private val rateLimitPatterns = listOf(
+        "HTTP Error 429",
+        "Too Many Requests",
+        "HTTP Error 403",
+        "Unsupported URL",
+    )
+
+    /**
+     * @param rateLimitSignals the source answers limited downloads with 403/429 or a non-media page, so those
+     *   map to [ErrorCode.RATE_LIMITED]. When false the mapping ignores rate limiting entirely.
+     */
+    fun map(message: String?, rateLimitSignals: Boolean = false): ErrorCode {
         if (message.isNullOrBlank()) return ErrorCode.UNKNOWN
         val haystack = errorLines(message)
+        if (rateLimitSignals && rateLimitPatterns.any { haystack.contains(it, ignoreCase = true) }) {
+            return ErrorCode.RATE_LIMITED
+        }
         for ((code, patterns) in rules) {
             if (patterns.any { haystack.contains(it, ignoreCase = true) }) return code
         }

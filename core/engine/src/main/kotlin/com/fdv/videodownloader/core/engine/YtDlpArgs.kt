@@ -25,8 +25,9 @@ object YtDlpArgs {
         YtDlpOption("--socket-timeout", "15"),
     )
 
-    fun downloadOptions(choice: FormatChoice, outputDir: String): List<YtDlpOption> =
-        commonDownloadOptions(outputDir) + formatOptions(choice)
+    /** [directFile]: the URL is known to be one plain file (no HLS/DASH), see [formatOptions]. */
+    fun downloadOptions(choice: FormatChoice, outputDir: String, directFile: Boolean = false): List<YtDlpOption> =
+        commonDownloadOptions(outputDir) + formatOptions(choice, directFile)
 
     private fun commonDownloadOptions(outputDir: String): List<YtDlpOption> = listOf(
         YtDlpOption("--no-playlist"),
@@ -48,8 +49,19 @@ object YtDlpArgs {
      * height filter would pick a lower-resolution stream or skip the real 1080p one. yt-dlp's `res` sort
      * field is the smallest dimension, and `-S res:H` means "largest resolution not above H, otherwise the
      * smallest above", which is exactly the 1080p cap for both orientations. Codec preference is unchanged.
+     *
+     * Original: one format as delivered. `/` is only a fallback order, never a merge (`+`). No sorting, no merge,
+     * no extraction.
+     * - [directFile] (a plain file URL): format `b`, else `bv*`, else `ba`, with `--fixup never` so the bytes stay
+     *   untouched.
+     * - Otherwise the stream may be HLS/DASH: `-f b/ba` never picks a video-only stream (which would have no
+     *   sound), and the default fixup stays on so an HLS MPEG-TS download is remuxed into the container its
+     *   extension claims.
+     *
+     * M4A ends with `/b` so a direct video file without an audio-only format can still be extracted;
+     * sources with audio-only formats always match an earlier `ba` alternative.
      */
-    internal fun formatOptions(choice: FormatChoice): List<YtDlpOption> = when (choice) {
+    internal fun formatOptions(choice: FormatChoice, directFile: Boolean = false): List<YtDlpOption> = when (choice) {
         is FormatChoice.Video -> {
             val height = choice.height.coerceAtMost(FormatChoice.MAX_VIDEO_HEIGHT)
             listOf(
@@ -60,7 +72,7 @@ object YtDlpArgs {
         }
         is FormatChoice.Audio -> when (choice.container) {
             AudioContainer.M4A -> listOf(
-                YtDlpOption("-f", "ba[ext=m4a]/ba[acodec^=mp4a]/ba"),
+                YtDlpOption("-f", "ba[ext=m4a]/ba[acodec^=mp4a]/ba/b"),
                 YtDlpOption("-x"),
                 YtDlpOption("--audio-format", "m4a"),
             )
@@ -70,6 +82,14 @@ object YtDlpArgs {
                 YtDlpOption("--audio-format", "mp3"),
                 YtDlpOption("--audio-quality", "${FormatChoice.MP3_BITRATE_KBPS}K"),
             )
+        }
+        FormatChoice.Original -> if (directFile) {
+            listOf(
+                YtDlpOption("-f", "b/bv*/ba"),
+                YtDlpOption("--fixup", "never"),
+            )
+        } else {
+            listOf(YtDlpOption("-f", "b/ba"))
         }
     }
 

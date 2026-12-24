@@ -152,6 +152,28 @@ class DownloadsViewModelTest {
     }
 
     @Test
+    fun `converting rows show conversion progress without speed or eta`() = runTest {
+        active.value = listOf(
+            ActiveDownload(item(1, DownloadStatus.CONVERTING), DownloadProgress(0.45f, null, null, 50, 100)),
+            ActiveDownload(item(3, DownloadStatus.CONVERTING), DownloadProgress(null, 1_000, 30, 50, 100)),
+            ActiveDownload(item(5, DownloadStatus.CONVERTING), null),
+        )
+        val rows = viewModel().state.active
+        assertEquals(DownloadStatus.CONVERTING, rows[0].status)
+        assertEquals(0.45f, rows[0].progress)
+        assertNull(rows[0].bytesPerSecond)
+        assertNull(rows[0].etaSeconds)
+        assertNull(rows[0].inlineAction)
+        // Unknown duration: indeterminate, and stale download speed is never shown.
+        assertNull(rows[1].progress)
+        assertNull(rows[1].bytesPerSecond)
+        assertNull(rows[1].etaSeconds)
+        assertNull(rows[2].progress)
+        // Same choice label as before the conversion.
+        assertEquals(FormatChoice.Video(720), rows[0].choice)
+    }
+
+    @Test
     fun `inline action table`() {
         fun action(status: DownloadStatus, code: ErrorCode? = null, update: EngineUpdateState = EngineUpdateState.Idle, storageMissing: Boolean = false) =
             DownloadsViewModel.inlineAction(item(1, status, errorCode = code), update, storageMissing)
@@ -159,6 +181,7 @@ class DownloadsViewModelTest {
         assertNull(action(DownloadStatus.QUEUED))
         assertNull(action(DownloadStatus.DOWNLOADING))
         assertNull(action(DownloadStatus.PROCESSING))
+        assertNull(action(DownloadStatus.CONVERTING))
         assertEquals(InlineAction.RETRY, action(DownloadStatus.INTERRUPTED))
         assertEquals(InlineAction.DOWNLOAD_AGAIN, action(DownloadStatus.CANCELED))
         assertEquals(InlineAction.RETRY, action(DownloadStatus.FAILED, ErrorCode.NETWORK))

@@ -26,12 +26,19 @@ data class QueuedDownload(
  * All transitions are conditional on the current status; Boolean results tell whether they applied.
  */
 interface DownloadQueueStore {
-    /** Startup: DOWNLOADING/PROCESSING -> INTERRUPTED, then sweep orphan temp dirs. */
+    /** Startup: running rows (DOWNLOADING/PROCESSING/CONVERTING) -> INTERRUPTED, then sweep orphan temp dirs. */
     suspend fun reconcileAfterProcessStart(now: Long)
 
+    /** Oldest QUEUED row that is not held back by a rate-limited Pixeldrain row. */
     suspend fun nextQueued(): QueuedDownload?
+
+    /** Fails when the row is no longer QUEUED or is held back by a rate-limited Pixeldrain row. */
     suspend fun claim(id: Long, now: Long): Boolean
+    /** Running -> PROCESSING; a CONVERTING row stays CONVERTING. */
     suspend fun markProcessing(id: Long)
+
+    /** Running (DOWNLOADING/PROCESSING/CONVERTING) -> CONVERTING. */
+    suspend fun markConverting(id: Long)
     suspend fun updateBytes(id: Long, downloadedBytes: Long?, totalBytes: Long?)
     suspend fun markCompleted(id: Long, saved: SavedMedia, now: Long): Boolean
     suspend fun markFailed(id: Long, code: ErrorCode, detail: String?): Boolean
@@ -39,10 +46,14 @@ interface DownloadQueueStore {
     suspend fun markCanceled(id: Long): Boolean
     suspend fun cancelAllQueued()
     suspend fun markInterrupted(id: Long): Boolean
-    suspend fun hasQueued(): Boolean
+    /** A QUEUED row exists that is not held back. */
+    suspend fun hasRunnableQueued(): Boolean
 
-    /** QUEUED + DOWNLOADING + PROCESSING. */
-    fun observePendingCount(): Flow<Int>
+    /** Running (DOWNLOADING/PROCESSING/CONVERTING) + QUEUED rows that are not held back. */
+    fun observeRunnablePendingCount(): Flow<Int>
+
+    /** A Pixeldrain row other than [excludingId] is FAILED with RATE_LIMITED. */
+    suspend fun hasRateLimitBarrier(excludingId: Long): Boolean
 }
 
 @Singleton
@@ -68,6 +79,10 @@ class RoomDownloadQueueStore @Inject constructor(
         dao.markProcessing(id)
     }
 
+    override suspend fun markConverting(id: Long) {
+        dao.markConverting(id)
+    }
+
     override suspend fun updateBytes(id: Long, downloadedBytes: Long?, totalBytes: Long?) {
         dao.updateBytes(id, downloadedBytes, totalBytes)
     }
@@ -88,9 +103,11 @@ class RoomDownloadQueueStore @Inject constructor(
 
     override suspend fun markInterrupted(id: Long): Boolean = dao.markInterrupted(id) > 0
 
-    override suspend fun hasQueued(): Boolean = dao.hasQueued()
+    override suspend fun hasRunnableQueued(): Boolean = dao.hasRunnableQueued()
 
-    override fun observePendingCount(): Flow<Int> = dao.observePendingCount()
+    override fun observeRunnablePendingCount(): Flow<Int> = dao.observeRunnablePendingCount()
+
+    override suspend fun hasRateLimitBarrier(excludingId: Long): Boolean = dao.hasRateLimitBarrier(excludingId)
 
     private companion object {
         const val MAX_DETAIL = 2_048

@@ -15,7 +15,7 @@ interface DownloadRepository {
     /** COMPLETED items, newest first. */
     fun observeCompleted(): Flow<List<DownloadItem>>
 
-    /** True while any item is DOWNLOADING or PROCESSING. */
+    /** True while any item is DOWNLOADING, PROCESSING or CONVERTING. */
     fun observeHasRunning(): Flow<Boolean>
 
     suspend fun get(id: Long): DownloadItem?
@@ -33,9 +33,18 @@ interface DownloadRepository {
         initialError: ErrorCode? = null,
     ): Long
 
+    /** Inserts all rows in one transaction, in list order, and returns their ids. Does not start the service. */
+    suspend fun enqueueAll(downloads: List<NewDownload>): List<Long>
+
     suspend fun findCompletedDuplicate(info: MediaInfo, choice: FormatChoice): DownloadItem?
 
-    /** FAILED / CANCELED / INTERRUPTED -> QUEUED, keeping url and choice. */
+    /** Media ids of COMPLETED rows with [extractorKey] whose file was not found missing. */
+    fun observeCompletedMediaIds(extractorKey: String): Flow<Set<String>>
+
+    /**
+     * FAILED / CANCELED / INTERRUPTED -> QUEUED, keeping url and choice. Retrying a rate-limited Pixeldrain row
+     * requeues every rate-limited Pixeldrain row, so no other one keeps holding the queue back.
+     */
     suspend fun requeue(id: Long)
 
     /** Removes an unfinished item from the list and deletes its temp files. */
@@ -48,6 +57,14 @@ interface DownloadRepository {
 
     suspend fun fileExists(id: Long): Boolean
 }
+
+data class NewDownload(
+    val info: MediaInfo,
+    val sourceUrl: String,
+    val normalizedUrl: String,
+    val choice: FormatChoice,
+    val initialError: ErrorCode? = null,
+)
 
 sealed interface DeleteResult {
     data object Done : DeleteResult

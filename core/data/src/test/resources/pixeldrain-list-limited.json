@@ -1,0 +1,4 @@
+{"success":true,"id":"Lim1tL1s","title":"Limited","file_count":2,"files":[
+{"id":"Lim0AAAA","name":"a.mp4","size":1000,"mime_type":"video/mp4","thumbnail_href":"/file/Lim0AAAA/thumbnail","availability":"file_rate_limited_captcha_required","availability_message":"captcha","can_download":false},
+{"id":"Lim0BBBB","name":"b.mp4","size":2000,"mime_type":"video/mp4","thumbnail_href":"/file/Lim0BBBB/thumbnail","availability":"","availability_message":"","can_download":false}
+]}

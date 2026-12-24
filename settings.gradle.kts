@@ -35,6 +35,7 @@ include(":core:engine")
 include(":core:data")
 include(":core:domain")
 include(":core:download")
+include(":core:network")
 
 include(":feature:home")
 include(":feature:downloads")

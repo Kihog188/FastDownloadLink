@@ -2,10 +2,12 @@ package com.fdv.videodownloader.core.domain
 
 import com.fdv.videodownloader.core.model.AudioContainer
 import com.fdv.videodownloader.core.model.FormatChoice
+import com.fdv.videodownloader.core.model.FormatOption
 import com.fdv.videodownloader.core.model.MediaFormat
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.Platform
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,5 +120,90 @@ class BuildFormatOptionsUseCaseTest {
     fun `preselect previous audio container`() {
         val mp3 = FormatChoice.Audio(AudioContainer.MP3)
         assertEquals(mp3, build(info(youtubeLike), mp3).preselected)
+    }
+
+    // --- Original ----------------------------------------------------------------------
+
+    /** What YtDlpInfoJson produces for generic-direct-mp4.json. */
+    private val directMp4 = MediaInfo(
+        id = "AbCd1234", extractorKey = "Generic", webpageUrl = "https://pixeldrain.com/api/file/AbCd1234",
+        platform = Platform.OTHER, title = "AbCd1234", uploader = null, thumbnailUrl = null, durationSeconds = null,
+        formats = listOf(MediaFormat("mp4", "mp4", null, "unknown", "unknown", null, null)),
+        directFile = true,
+    )
+
+    /** What YtDlpInfoJson produces for generic-direct-mp3.json. */
+    private val directMp3 = MediaInfo(
+        id = "song", extractorKey = "Generic", webpageUrl = "https://example.com/song.mp3",
+        platform = Platform.OTHER, title = "song", uploader = null, thumbnailUrl = null, durationSeconds = null,
+        formats = listOf(MediaFormat("mp3", "mp3", null, null, "unknown", 8_600_000, null)),
+        directFile = true, fileSizeBytes = 8_600_000,
+    )
+
+    private val m4a = FormatChoice.Audio(AudioContainer.M4A)
+    private val mp3 = FormatChoice.Audio(AudioContainer.MP3)
+
+    @Test
+    fun `direct video file gives one Original row without size plus M4A and MP3`() {
+        val options = build(directMp4, lastChoice = null)
+        assertEquals(listOf(FormatOption(FormatChoice.Original, null)), options.video)
+        assertEquals(listOf(m4a, mp3), options.audio.map { it.choice })
+        assertEquals(FormatChoice.Original, options.preselected)
+    }
+
+    @Test
+    fun `pixeldrain video shows the known size on Original`() {
+        val pixeldrain = directMp4.copy(
+            fileSizeBytes = 170_000_000,
+            formats = listOf(MediaFormat("original", "mp4", null, "unknown", "unknown", 170_000_000, null)),
+        )
+        assertEquals(170_000_000L, build(pixeldrain, null).video.single().estimatedBytes)
+    }
+
+    @Test
+    fun `direct audio file gives no video group and a single Original audio row`() {
+        val options = build(directMp3, lastChoice = null)
+        assertTrue(options.video.isEmpty())
+        assertEquals(listOf(FormatOption(FormatChoice.Original, 8_600_000)), options.audio)
+        assertEquals(FormatChoice.Original, options.preselected)
+    }
+
+    @Test
+    fun `known resolution wins over an unknown one and Original never appears next to heights`() {
+        val mixed = info(
+            listOf(
+                MediaFormat("hls-720", "mp4", 720, "avc1", "mp4a", null, null),
+                MediaFormat("direct", "mp4", null, "unknown", "unknown", null, null),
+            ),
+        )
+        val options = build(mixed, null)
+        assertEquals(listOf(FormatChoice.Video(720)), options.video.map { it.choice })
+        assertFalse((options.video + options.audio).any { it.choice == FormatChoice.Original })
+    }
+
+    @Test
+    fun `youtube result is unchanged and a last choice of Original counts as none`() {
+        val before = build(info(youtubeLike), lastChoice = null)
+        val withOriginal = build(info(youtubeLike), lastChoice = FormatChoice.Original)
+        assertEquals(before, withOriginal)
+        assertEquals(FormatChoice.Video(1080), withOriginal.preselected)
+    }
+
+    @Test
+    fun `preselection with an Original row`() {
+        assertEquals(FormatChoice.Original, build(directMp4, FormatChoice.Video(720)).preselected)
+        assertEquals(FormatChoice.Original, build(directMp4, FormatChoice.Original).preselected)
+        assertEquals(mp3, build(directMp4, mp3).preselected)
+        assertEquals(m4a, build(directMp4, m4a).preselected)
+        // M4A is not offered for a direct audio file.
+        assertEquals(FormatChoice.Original, build(directMp3, m4a).preselected)
+    }
+
+    @Test
+    fun `non direct audio only source keeps M4A and MP3`() {
+        val audioOnly = info(listOf(audio("140", "m4a", "mp4a.40.2", 50, 129.0)))
+        val options = build(audioOnly, null)
+        assertEquals(listOf(m4a, mp3), options.audio.map { it.choice })
+        assertEquals(m4a, options.preselected)
     }
 }

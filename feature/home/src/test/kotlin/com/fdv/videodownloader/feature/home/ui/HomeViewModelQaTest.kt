@@ -19,6 +19,8 @@ import com.fdv.videodownloader.core.model.EngineUpdateState
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
 import com.fdv.videodownloader.core.model.FormatChoice
+import com.fdv.videodownloader.core.model.LinkContent
+import com.fdv.videodownloader.core.model.LinkTarget
 import com.fdv.videodownloader.core.model.MediaFormat
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.Platform
@@ -118,7 +120,7 @@ class HomeViewModelQaTest {
     }
 
     private fun HomeViewModel.loadPreview(text: String = "https://youtu.be/k3Xb9Qm2LwE") {
-        coEvery { mediaRepo.fetch(any()) } returns info
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.Single(info)
         submit(text)
     }
 
@@ -126,7 +128,7 @@ class HomeViewModelQaTest {
 
     @Test
     fun `paste with a link fills the extracted url and fetches the preview`() = runTest {
-        coEvery { mediaRepo.fetch("https://vt.tiktok.com/ZSabc/") } returns infoB
+        coEvery { mediaRepo.fetch(LinkTarget.Engine("https://vt.tiktok.com/ZSabc/")) } returns LinkContent.Single(infoB)
         val vm = viewModel()
         vm.onEvent(HomeEvent.Pasted("Xem video này https://vt.tiktok.com/ZSabc/ #fyp"))
 
@@ -170,7 +172,7 @@ class HomeViewModelQaTest {
         vm.onEvent(HomeEvent.OpenFormatSheet)
         assertNotNull(vm.state.formatSheet)
 
-        coEvery { mediaRepo.fetch("https://vt.tiktok.com/ZSabc/") } returns infoB
+        coEvery { mediaRepo.fetch(LinkTarget.Engine("https://vt.tiktok.com/ZSabc/")) } returns LinkContent.Single(infoB)
         inbox.offer("https://vt.tiktok.com/ZSabc/")
 
         assertNull(vm.state.formatSheet)
@@ -189,7 +191,7 @@ class HomeViewModelQaTest {
         vm.onEvent(HomeEvent.ConfirmDownload)
         assertEquals(HomeDialog.AlreadyDownloaded(5), vm.state.dialog)
 
-        coEvery { mediaRepo.fetch(any()) } returns infoB
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.Single(infoB)
         inbox.offer("https://vt.tiktok.com/ZSabc/")
         assertNull(vm.state.dialog)
         assertEquals("Video B", (vm.state.result as HomeResult.Preview).media.title)
@@ -199,11 +201,11 @@ class HomeViewModelQaTest {
 
     @Test
     fun `tracking parameters are stripped before calling the engine`() = runTest {
-        coEvery { mediaRepo.fetch(any()) } returns info
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.Single(info)
         val vm = viewModel()
         vm.submit("https://youtu.be/k3Xb9Qm2LwE?si=XyZ123&utm_source=share")
         assertEquals(Platform.YOUTUBE, vm.state.platform)
-        coVerify { mediaRepo.fetch("https://youtu.be/k3Xb9Qm2LwE") }
+        coVerify { mediaRepo.fetch(LinkTarget.Engine("https://youtu.be/k3Xb9Qm2LwE")) }
     }
 
     @Test
@@ -221,7 +223,7 @@ class HomeViewModelQaTest {
 
     @Test
     fun `a video inside a playlist is fetched as a single video`() = runTest {
-        coEvery { mediaRepo.fetch(any()) } returns info
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.Single(info)
         val vm = viewModel()
         vm.submit("https://www.youtube.com/watch?v=k3Xb9Qm2LwE&list=PL123")
         assertNull(vm.state.inputError)
@@ -233,7 +235,7 @@ class HomeViewModelQaTest {
     @Test
     fun `typing another link while loading cancels the running fetch`() = runTest {
         val gate = CompletableDeferred<MediaInfo>()
-        coEvery { mediaRepo.fetch(any()) } coAnswers { gate.await() }
+        coEvery { mediaRepo.fetch(any()) } coAnswers { LinkContent.Single(gate.await()) }
         val vm = viewModel()
         vm.submit("https://youtu.be/k3Xb9Qm2LwE")
         assertEquals(HomeResult.Loading, vm.state.result)
@@ -249,7 +251,7 @@ class HomeViewModelQaTest {
 
     @Test
     fun `missing thumbnail and duration are passed as null`() = runTest {
-        coEvery { mediaRepo.fetch(any()) } returns info.copy(thumbnailUrl = null, durationSeconds = null, uploader = null)
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.Single(info.copy(thumbnailUrl = null, durationSeconds = null, uploader = null))
         val vm = viewModel()
         vm.submit("https://youtu.be/k3Xb9Qm2LwE")
         assertEquals(HomeResult.Preview(MediaPreview("Title", null, null, null)), vm.state.result)
@@ -265,10 +267,10 @@ class HomeViewModelQaTest {
             vm.state.result,
         )
 
-        coEvery { mediaRepo.fetch(any()) } returns info
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.Single(info)
         vm.onEvent(HomeEvent.Retry)
         assertTrue(vm.state.result is HomeResult.Preview)
-        coVerify(exactly = 2) { mediaRepo.fetch("https://youtu.be/k3Xb9Qm2LwE") }
+        coVerify(exactly = 2) { mediaRepo.fetch(LinkTarget.Engine("https://youtu.be/k3Xb9Qm2LwE")) }
     }
 
     @Test
@@ -512,9 +514,9 @@ class HomeViewModelQaTest {
         assertNull(vm.state.platform)
 
         // Even a stray Retry fetches the link shown in the field, never the old one.
-        coEvery { mediaRepo.fetch(any()) } returns infoB
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.Single(infoB)
         vm.onEvent(HomeEvent.Retry)
-        coVerify { mediaRepo.fetch("https://vt.tiktok.com/ZSabc/") }
+        coVerify { mediaRepo.fetch(LinkTarget.Engine("https://vt.tiktok.com/ZSabc/")) }
         assertEquals("Video B", (vm.state.result as HomeResult.Preview).media.title)
     }
 

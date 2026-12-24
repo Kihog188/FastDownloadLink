@@ -39,6 +39,11 @@ class UserPreferencesDataSource @Inject constructor(
                     prefs[Keys.LAST_AUDIO_CONTAINER] = choice.container.name
                     prefs.remove(Keys.LAST_VIDEO_HEIGHT)
                 }
+                FormatChoice.Original -> {
+                    prefs[Keys.LAST_CHOICE_TYPE] = TYPE_ORIGINAL
+                    prefs.remove(Keys.LAST_VIDEO_HEIGHT)
+                    prefs.remove(Keys.LAST_AUDIO_CONTAINER)
+                }
             }
         }
     }
@@ -57,6 +62,7 @@ class UserPreferencesDataSource @Inject constructor(
             TYPE_AUDIO -> AudioContainer.entries
                 .firstOrNull { it.name == this[Keys.LAST_AUDIO_CONTAINER] }
                 ?.let { FormatChoice.Audio(it) }
+            TYPE_ORIGINAL -> FormatChoice.Original
             else -> null
         },
         notificationPermissionAsked = this[Keys.NOTIFICATION_PERMISSION_ASKED] ?: false,
@@ -78,5 +84,6 @@ class UserPreferencesDataSource @Inject constructor(
         const val DEFAULT_MAX_CONCURRENT = 2
         private const val TYPE_VIDEO = "VIDEO"
         private const val TYPE_AUDIO = "AUDIO"
+        private const val TYPE_ORIGINAL = "ORIGINAL"
     }
 }

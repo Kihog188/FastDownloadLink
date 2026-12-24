@@ -3,6 +3,7 @@ package com.fdv.videodownloader.feature.downloads.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
 import com.fdv.videodownloader.core.common.ui.Formatters
@@ -60,7 +67,7 @@ internal fun ActiveItemRow(
     onEvent: (DownloadsEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // QUEUED / DOWNLOADING / PROCESSING: `close` cancels; otherwise it removes the row.
+    // QUEUED / DOWNLOADING / PROCESSING / CONVERTING: `close` cancels; otherwise it removes the row.
     val running = item.status.isPending
     FdvDownloadRow(
         title = item.title,
@@ -103,6 +110,34 @@ private fun ColumnScope.StatusDetails(item: ActiveItemUi) {
                 text = if (parts.isEmpty()) stringResource(item.status.labelRes()) else parts.joinToString(META_SEPARATOR),
                 id = item.id,
             )
+        }
+        DownloadStatus.CONVERTING -> {
+            // Same layout as DOWNLOADING, without speed/ETA. Null progress = waiting for the converter slot.
+            // Bar and text form one accessibility node announced as "<label>, <percent>": the percent is the
+            // state description only, so neither the text nor the default range announcement repeats it.
+            val label = stringResource(item.status.labelRes())
+            val progress = item.progress
+            val percent = progress?.let(Formatters::formatPercent)
+            Spacer(Modifier.height(FdvSpacing.space2))
+            Column(
+                modifier = Modifier.clearAndSetSemantics {
+                    testTag = DownloadsTestTags.activeRowProgress(item.id)
+                    contentDescription = label
+                    if (percent != null) stateDescription = percent
+                    progressBarRangeInfo = if (progress == null) {
+                        ProgressBarRangeInfo.Indeterminate
+                    } else {
+                        ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f)
+                    }
+                },
+            ) {
+                FdvLinearProgress(progress = progress)
+                Spacer(Modifier.height(FdvSpacing.space1))
+                StatusText(
+                    text = if (percent == null) label else label + META_SEPARATOR + percent,
+                    id = item.id,
+                )
+            }
         }
         DownloadStatus.PROCESSING -> {
             Spacer(Modifier.height(FdvSpacing.space2))
@@ -147,7 +182,7 @@ private fun StatusText(
     )
 }
 
-/** At most one inline button, shifted left so its label lines up with the text above (design-system.md 5.4). */
+/** At most one inline button, shifted left so its label lines up with the text above. */
 @Composable
 private fun InlineActionSlot(item: ActiveItemUi, onEvent: (DownloadsEvent) -> Unit) {
     val action = item.inlineAction ?: return
@@ -272,9 +307,10 @@ private fun Thumbnail(url: String?) {
     }
 }
 
-/** "1080p", "M4A", "MP3". */
+/** "1080p", "M4A", "MP3", "Original". */
 @Composable
 internal fun FormatChoice.label(): String = when (this) {
+    FormatChoice.Original -> stringResource(CommonR.string.quality_original)
     is FormatChoice.Video -> stringResource(R.string.downloads_quality_video, height)
     is FormatChoice.Audio -> when (container) {
         AudioContainer.M4A -> stringResource(R.string.downloads_format_m4a)

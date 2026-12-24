@@ -12,8 +12,10 @@ dependencies {
     implementation(projects.core.common)
     implementation(projects.core.engine)
     implementation(projects.core.database)
+    implementation(projects.core.network)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
 }

@@ -1,5 +1,6 @@
 package com.fdv.videodownloader.core.domain
 
+import com.fdv.videodownloader.core.model.LinkTarget
 import com.fdv.videodownloader.core.model.Platform
 import java.net.URI
 import java.util.Locale
@@ -10,9 +11,16 @@ sealed interface LinkParseResult {
      * @param sourceUrl first URL found in the text (scheme added if it was missing); shown in the field and
      *   stored for "Copy link".
      * @param normalizedUrl [sourceUrl] without tracking parameters and fragment; passed to the engine.
+     *   Pixeldrain: https://pixeldrain.com/u/<id> or https://pixeldrain.com/l/<id>.
      * @param platform text label only. OTHER still goes to the engine.
+     * @param target where to fetch metadata; Engine(normalizedUrl) for every non-Pixeldrain link.
      */
-    data class Valid(val sourceUrl: String, val normalizedUrl: String, val platform: Platform) : LinkParseResult
+    data class Valid(
+        val sourceUrl: String,
+        val normalizedUrl: String,
+        val platform: Platform,
+        val target: LinkTarget = LinkTarget.Engine(normalizedUrl),
+    ) : LinkParseResult
 
     /** Share / Paste text without any URL. */
     data object NoUrlFound : LinkParseResult
@@ -22,6 +30,12 @@ sealed interface LinkParseResult {
 
     /** Pure playlist link. [sourceUrl] lets the field show what was received. */
     data class PlaylistNotSupported(val sourceUrl: String) : LinkParseResult
+
+    /**
+     * Recognised host, unsupported page (pixeldrain.com/d/…, the home page…). Shown as UNSUPPORTED_URL in the
+     * result area; never sent to the engine.
+     */
+    data class Unsupported(val sourceUrl: String, val platform: Platform) : LinkParseResult
 }
 
 /**
@@ -39,6 +53,7 @@ class ParseLinkUseCase @Inject constructor() {
         if (platform == Platform.YOUTUBE && isPurePlaylist(uri)) {
             return LinkParseResult.PlaylistNotSupported(source)
         }
+        if (platform == Platform.PIXELDRAIN) return parsePixeldrain(uri, source)
         return LinkParseResult.Valid(
             sourceUrl = source,
             normalizedUrl = normalize(uri, platform),
@@ -85,6 +100,34 @@ class ParseLinkUseCase @Inject constructor() {
         return uri to url
     }
 
+    /**
+     * `/u/<id>`, `/api/file/<id>[/info]` -> file; `/l/<id>` -> list. Query and fragment are dropped. A known
+     * prefix without a valid id is Invalid; any other path is Unsupported.
+     */
+    private fun parsePixeldrain(uri: URI, source: String): LinkParseResult {
+        val segments = uri.rawPath.orEmpty().split('/').filter { it.isNotEmpty() }
+        fun file(id: String?) = pixeldrainResult(source, id, isList = false)
+        return when {
+            segments.firstOrNull() == "u" && segments.size <= 2 -> file(segments.getOrNull(1))
+            segments.firstOrNull() == "l" && segments.size <= 2 -> pixeldrainResult(source, segments.getOrNull(1), isList = true)
+            segments.size >= 2 && segments[0] == "api" && segments[1] == "file" -> when {
+                segments.size <= 3 -> file(segments.getOrNull(2))
+                segments.size == 4 && segments[3] == "info" -> file(segments[2])
+                else -> LinkParseResult.Unsupported(source, Platform.PIXELDRAIN)
+            }
+            else -> LinkParseResult.Unsupported(source, Platform.PIXELDRAIN)
+        }
+    }
+
+    private fun pixeldrainResult(source: String, id: String?, isList: Boolean): LinkParseResult {
+        if (id == null || !PIXELDRAIN_ID.matches(id)) return LinkParseResult.Invalid
+        return if (isList) {
+            LinkParseResult.Valid(source, "$PIXELDRAIN_BASE/l/$id", Platform.PIXELDRAIN, LinkTarget.PixeldrainList(id))
+        } else {
+            LinkParseResult.Valid(source, "$PIXELDRAIN_BASE/u/$id", Platform.PIXELDRAIN, LinkTarget.PixeldrainFile(id))
+        }
+    }
+
     private fun isPurePlaylist(uri: URI): Boolean {
         val path = uri.rawPath.orEmpty().trimEnd('/')
         val params = queryNames(uri.rawQuery)
@@ -118,7 +161,7 @@ class ParseLinkUseCase @Inject constructor() {
 
         private val BARE_HOST_URL = Regex(
             """(?<![\w.@/-])(?:(?:www|m|mobile|music|vm|vt|web)\.)?""" +
-                """(?:youtube\.com|youtu\.be|tiktok\.com|twitter\.com|x\.com|instagram\.com|facebook\.com|fb\.watch)""" +
+                """(?:youtube\.com|youtu\.be|tiktok\.com|twitter\.com|x\.com|instagram\.com|facebook\.com|fb\.watch|pixeldrain\.com)""" +
                 """/[^\s<>"'`{}|\\^\[\]\P{ASCII}]*""",
             RegexOption.IGNORE_CASE,
         )
@@ -144,8 +187,17 @@ class ParseLinkUseCase @Inject constructor() {
             "fb.watch" to Platform.FACEBOOK,
         )
 
-        /** Exact host or any subdomain (m., mobile., music., vm., vt., web.…). [host] is lower-case without "www.". */
-        internal fun platformForHost(host: String): Platform =
-            HOSTS.firstOrNull { (domain, _) -> host == domain || host.endsWith(".$domain") }?.second ?: Platform.OTHER
+        private const val PIXELDRAIN_HOST = "pixeldrain.com"
+        private const val PIXELDRAIN_BASE = "https://pixeldrain.com"
+        private val PIXELDRAIN_ID = Regex("[A-Za-z0-9]+")
+
+        /**
+         * Exact host or any subdomain (m., mobile., music., vm., vt., web.…). [host] is lower-case without "www.".
+         * Pixeldrain is matched on the exact host only; its other subdomains go to the engine as OTHER.
+         */
+        internal fun platformForHost(host: String): Platform {
+            if (host == PIXELDRAIN_HOST) return Platform.PIXELDRAIN
+            return HOSTS.firstOrNull { (domain, _) -> host == domain || host.endsWith(".$domain") }?.second ?: Platform.OTHER
+        }
     }
 }

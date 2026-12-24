@@ -75,7 +75,11 @@ class DownloadQueueManagerTest {
         override fun isNotificationPermissionMissing() = false
     }
     private val saver = mockk<MediaStoreSaver>().also {
-        coEvery { it.save(any(), any(), any()) } answers { SavedMedia("content://media/1", "t.mp4", "video/mp4", 10) }
+        coEvery { it.save(any(), any(), any(), any()) } answers {
+            val file = firstArg<File>()
+            saves += SaveCall(file, arg(3), file.readText())
+            SavedMedia("content://media/1", "t.mp4", "video/mp4", 10)
+        }
     }
     private val preferences = object : UserPreferencesRepository {
         override val preferences = flowOf(UserPreferences(null, false, false, maxConcurrentDownloads = 2))
@@ -85,16 +89,25 @@ class DownloadQueueManagerTest {
     }
 
     private lateinit var tempFiles: TempFileStore
+    private val converter = FakeConverter()
+    private val storage = FakeStorage()
+    private val logFile get() = File(tmp.root, "errors.log")
+
+    /** Every saver.save call: file, nameExt and the file content at that moment. */
+    private data class SaveCall(val file: File, val nameExt: String?, val content: String)
+    private val saves = mutableListOf<SaveCall>()
 
     private fun TestScope.manager(): DownloadQueueManager {
-        tempFiles = TempFileStore(tmp.newFolder("downloads"))
+        if (!::tempFiles.isInitialized) tempFiles = TempFileStore(tmp.newFolder("downloads"))
         val io = StandardTestDispatcher(testScheduler)
+        val errorLog = ErrorLogStore(logFile, { "test" }, { null }, io)
         return DownloadQueueManager(
             store = store,
             engine = engine,
             saver = saver,
             tempFiles = tempFiles,
-            errorLog = ErrorLogStore(File(tmp.root, "errors.log"), { "test" }, { null }, io),
+            conversionStep = ConversionStep(converter, storage, tempFiles, errorLog),
+            errorLog = errorLog,
             preferences = preferences,
             engineLock = EngineLock(),
             permissionChecker = permissions,
@@ -317,56 +330,575 @@ class DownloadQueueManagerTest {
         assertEquals(true, idle.last())
         assertTrue(false in idle)
     }
+
+    // ---- Conversion ------------------------------------------------------------------------------
+
+    private val converting = listOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.PROCESSING)
+
+    private fun unplayable() {
+        converter.plan = { convertPlan(it) }
+    }
+
+    @Test
+    fun `playable video never enters CONVERTING and is saved from done with its own extension`() = runTest {
+        store.add(1)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.mp4"))
+        runCurrent()
+
+        assertEquals(
+            listOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.PROCESSING, DownloadStatus.COMPLETED),
+            store.history.getValue(1),
+        )
+        assertEquals(1, converter.planned.size)
+        assertTrue(converter.started.isEmpty())
+        val save = saves.single()
+        assertEquals("a.mp4", save.file.name)
+        assertEquals("mp4", save.nameExt)
+        assertFalse(tempFiles.dirFor(1).exists())
+    }
+
+    @Test
+    fun `unplayable video is converted, only the mp4 is saved and the source is gone before saving`() = runTest {
+        unplayable()
+        store.add(1, choice = FormatChoice.Original)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        val source = tmp.newFile("clip.mkv")
+        engine.finish(1, source)
+        runCurrent()
+
+        assertEquals(converting + listOf(DownloadStatus.CONVERTING, DownloadStatus.COMPLETED), store.history.getValue(1))
+        val save = saves.single()
+        assertEquals("converted.mp4", save.file.name)
+        assertEquals("converted", save.content)
+        // Name of the saved entry is derived with the source extension.
+        assertEquals("mkv", save.nameExt)
+        assertEquals(1, converter.finished.size)
+        assertFalse(File(tempFiles.finishedDirFor(1), "clip.mkv").exists())
+        assertFalse(tempFiles.dirFor(1).exists())
+        verify(exactly = 1) { notifier.notifyCompleted(any(), any()) }
+    }
+
+    @Test
+    fun `the source is deleted before the converted file is published`() = runTest {
+        unplayable()
+        store.add(1)
+        coEvery { saver.save(any(), any(), any(), any()) } answers {
+            // Only the converted file is left in the temp dir at this point.
+            assertEquals(listOf("converted.mp4"), tempFiles.finishedDirFor(1).list()!!.toList())
+            SavedMedia("content://media/1", "t.mp4", "video/mp4", 10)
+        }
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.webm"))
+        runCurrent()
+        assertEquals(DownloadStatus.COMPLETED, store.status(1))
+    }
+
+    @Test
+    fun `progress while converting is determinate and has no speed`() = runTest {
+        unplayable()
+        converter.gate = CompletableDeferred()
+        store.add(1)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.mp4"))
+        runCurrent()
+
+        assertEquals(DownloadStatus.CONVERTING, store.status(1))
+        val running = m.runningDownloads.value.getValue(1)
+        assertFalse(running.processing)
+        assertEquals(0.45f, running.progress?.fraction)
+        assertEquals(null, running.progress?.bytesPerSecond)
+        assertEquals(null, running.progress?.etaSeconds)
+        // Byte counters of the download are kept.
+        assertEquals(10L, running.progress?.totalBytes)
+        assertFalse(m.isIdleNow())
+    }
+
+    @Test
+    fun `failed conversion saves the source and completes without a failure notification`() = runTest {
+        unplayable()
+        converter.gate = CompletableDeferred(Result.failure(FakeConverter.exitFailure(1)))
+        store.add(1)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.mkv"))
+        runCurrent()
+
+        assertEquals(converting + listOf(DownloadStatus.CONVERTING, DownloadStatus.COMPLETED), store.history.getValue(1))
+        val save = saves.single()
+        assertEquals("a.mkv", save.file.name)
+        assertEquals("data", save.content)
+        verify(exactly = 1) { notifier.notifyCompleted(any(), any()) }
+        verify(exactly = 0) { notifier.notifyFailed(any(), any()) }
+        assertEquals(null, store.rows.getValue(1).errorCode)
+        assertTrue(logFile.readText().contains("exit=1"))
+        assertFalse(tempFiles.dirFor(1).exists())
+    }
+
+    @Test
+    fun `not enough space skips ffmpeg and saves the source`() = runTest {
+        unplayable()
+        storage.free = 20L * 1024 * 1024
+        store.add(1)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.mkv"))
+        runCurrent()
+
+        assertTrue(converter.started.isEmpty())
+        assertEquals(converting + listOf(DownloadStatus.CONVERTING, DownloadStatus.COMPLETED), store.history.getValue(1))
+        assertEquals("a.mkv", saves.single().file.name)
+        assertTrue(logFile.readText().contains("no space"))
+    }
+
+    @Test
+    fun `audio choices are never probed`() = runTest {
+        unplayable()
+        store.add(1, choice = FormatChoice.Audio(com.fdv.videodownloader.core.model.AudioContainer.M4A))
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.m4a"))
+        runCurrent()
+
+        assertTrue(converter.planned.isEmpty())
+        assertFalse(DownloadStatus.CONVERTING in store.history.getValue(1))
+        assertEquals(DownloadStatus.COMPLETED, store.status(1))
+    }
+
+    @Test
+    fun `a converting item keeps its slot`() = runTest {
+        unplayable()
+        converter.gate = CompletableDeferred()
+        store.add(1, 2, 3)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.mp4"))
+        engine.finish(2, tmp.newFile("b.mp4"))
+        runCurrent()
+
+        assertEquals(DownloadStatus.CONVERTING, store.status(1))
+        assertEquals(DownloadStatus.CONVERTING, store.status(2))
+        assertEquals(DownloadStatus.QUEUED, store.status(3))
+        assertEquals(listOf(1L, 2L), engine.started)
+        // One ffmpeg at a time: the second item waits for the first.
+        assertEquals(1, converter.started.size)
+
+        converter.gate!!.complete(Result.success(Unit))
+        runCurrent()
+        assertEquals(DownloadStatus.COMPLETED, store.status(1))
+        assertEquals(DownloadStatus.COMPLETED, store.status(2))
+        assertEquals(listOf(1L, 2L, 3L), engine.started)
+    }
+
+    @Test
+    fun `cancel while converting stops ffmpeg, deletes temp files and saves nothing`() = runTest {
+        unplayable()
+        converter.gate = CompletableDeferred()
+        store.add(1)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.mkv"))
+        runCurrent()
+        assertEquals(DownloadStatus.CONVERTING, store.status(1))
+
+        m.cancel(1)
+        runCurrent()
+
+        assertEquals(1, converter.cancelled.size)
+        assertEquals(DownloadStatus.CANCELED, store.status(1))
+        assertFalse(tempFiles.dirFor(1).exists())
+        assertTrue(saves.isEmpty())
+        assertTrue(m.runningDownloads.value.isEmpty())
+    }
+
+    @Test
+    fun `cancel all and remove also stop a conversion`() = runTest {
+        unplayable()
+        converter.gate = CompletableDeferred()
+        store.add(1)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.mkv"))
+        runCurrent()
+
+        m.cancelAll()
+        runCurrent()
+
+        assertEquals(1, converter.cancelled.size)
+        assertEquals(DownloadStatus.CANCELED, store.status(1))
+        assertFalse(tempFiles.dirFor(1).exists())
+        assertTrue(saves.isEmpty())
+    }
+
+    @Test
+    fun `timeout while converting interrupts, keeps the download and retry converts again without downloading`() = runTest {
+        unplayable()
+        converter.gate = CompletableDeferred()
+        store.add(1)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.mkv"))
+        runCurrent()
+
+        m.interruptAllForTimeout()
+        runCurrent()
+
+        assertEquals(DownloadStatus.INTERRUPTED, store.status(1))
+        assertEquals(1, converter.cancelled.size)
+        assertEquals("a.mkv", tempFiles.finishedFile(1)?.name)
+        assertFalse(tempFiles.conversionDirFor(1).exists())
+
+        // Retry: the finished download is reused.
+        converter.gate = null
+        store.requeue(1)
+        m.start()
+        runCurrent()
+
+        assertEquals(listOf(1L), engine.started)
+        assertEquals(2, converter.started.size)
+        assertEquals(DownloadStatus.COMPLETED, store.status(1))
+        assertEquals("converted.mp4", saves.single().file.name)
+        assertEquals("mkv", saves.single().nameExt)
+    }
+
+    @Test
+    fun `after a restart a converting row is interrupted and retry skips the download`() = runTest {
+        unplayable()
+        store.add(1, status = DownloadStatus.CONVERTING)
+        tempFiles = TempFileStore(tmp.newFolder("downloads"))
+        File(tempFiles.finishedDirFor(1).apply { mkdirs() }, "a.mkv").writeText("data")
+        File(tempFiles.conversionDirFor(1).apply { mkdirs() }, "converted.mp4").writeText("partial")
+        val m = manager()
+
+        m.reconcileOnStartup()
+        runCurrent()
+        assertEquals(DownloadStatus.INTERRUPTED, store.status(1))
+
+        store.requeue(1)
+        m.start()
+        runCurrent()
+
+        assertTrue(engine.started.isEmpty())
+        assertEquals(1, converter.started.size)
+        assertEquals(DownloadStatus.COMPLETED, store.status(1))
+    }
+
+    @Test
+    fun `retry after a failed save does not download again`() = runTest {
+        store.add(1)
+        coEvery { saver.save(any(), any(), any(), any()) } throws FdvException(ErrorCode.NO_SPACE, "full")
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.mp4"))
+        runCurrent()
+        assertEquals(DownloadStatus.FAILED, store.status(1))
+        assertEquals("a.mp4", tempFiles.finishedFile(1)?.name)
+
+        coEvery { saver.save(any(), any(), any(), any()) } answers { SavedMedia("content://media/1", "t.mp4", "video/mp4", 10) }
+        store.requeue(1)
+        m.start()
+        runCurrent()
+
+        assertEquals(listOf(1L), engine.started)
+        assertEquals(DownloadStatus.COMPLETED, store.status(1))
+    }
+}
+
+// ---- Rate limit barrier ----------------------------------------------------------------------
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DownloadQueueManagerRateLimitTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val store = FakeQueueStore()
+    private val engine = FakeEngine()
+    private val notifier = mockk<DownloadResultNotifier>(relaxed = true)
+    private val launcher = mockk<DownloadServiceLauncher> { every { launch() } returns true }
+    private val saver = mockk<MediaStoreSaver>().also {
+        coEvery { it.save(any(), any(), any(), any()) } answers { SavedMedia("content://media/1", "t.mp4", "video/mp4", 10) }
+    }
+    private val preferences = object : UserPreferencesRepository {
+        override val preferences = flowOf(UserPreferences(null, false, false, maxConcurrentDownloads = 2))
+        override suspend fun setLastChoice(choice: FormatChoice) = Unit
+        override suspend fun setNotificationPermissionAsked() = Unit
+        override suspend fun setStoragePermissionAsked() = Unit
+    }
+
+    private fun TestScope.readyManager(): DownloadQueueManager {
+        val io = StandardTestDispatcher(testScheduler)
+        val tempFiles = TempFileStore(tmp.newFolder())
+        val errorLog = ErrorLogStore(File(tmp.root, "errors.log"), { "test" }, { null }, io)
+        return DownloadQueueManager(
+            store = store,
+            engine = engine,
+            saver = saver,
+            tempFiles = tempFiles,
+            conversionStep = ConversionStep(FakeConverter(), FakeStorage(), tempFiles, errorLog),
+            errorLog = errorLog,
+            preferences = preferences,
+            engineLock = EngineLock(),
+            permissionChecker = object : PermissionChecker {
+                override fun isStoragePermissionMissing() = false
+                override fun isNotificationPermissionMissing() = false
+            },
+            notifier = notifier,
+            serviceLauncher = launcher,
+            clock = Clock.fixed(Instant.ofEpochMilli(1_000_000), ZoneOffset.UTC),
+            scope = backgroundScope,
+        )
+    }
+
+    private fun rateLimited() = FdvException(ErrorCode.RATE_LIMITED, "HTTP Error 429")
+
+    @Test
+    fun `pixeldrain requests carry rate limit signals, others do not`() = runTest {
+        store.add(1, platform = Platform.PIXELDRAIN)
+        store.add(2)
+        val m = readyManager()
+        m.reconcileOnStartup()
+        m.start()
+        runCurrent()
+        assertEquals(true, engine.requests.single { it.processId == "dl-1" }.rateLimitSignals)
+        assertEquals(false, engine.requests.single { it.processId == "dl-2" }.rateLimitSignals)
+        assertEquals(true, engine.requests.single { it.processId == "dl-1" }.directFile)
+        assertEquals(false, engine.requests.single { it.processId == "dl-2" }.directFile)
+    }
+
+    @Test
+    fun `a rate limited pixeldrain row holds back pixeldrain rows while other platforms keep running`() = runTest {
+        store.add(1, platform = Platform.PIXELDRAIN)
+        store.add(2, 3, platform = Platform.PIXELDRAIN)
+        store.add(4)
+        val m = readyManager()
+        m.reconcileOnStartup()
+        m.start()
+        runCurrent()
+        assertEquals(listOf(1L, 2L), engine.started)
+
+        engine.fail(1, rateLimited())
+        runCurrent()
+        assertEquals(DownloadStatus.FAILED, store.status(1))
+        // Slot freed: the YouTube row runs, Pixeldrain row 3 waits.
+        assertEquals(listOf(1L, 2L, 4L), engine.started)
+        assertEquals(DownloadStatus.QUEUED, store.status(3))
+
+        // The running Pixeldrain row is not stopped and its completion does not release row 3.
+        engine.finish(2, tmp.newFile("b.mp4"))
+        engine.finish(4, tmp.newFile("d.mp4"))
+        runCurrent()
+        assertEquals(DownloadStatus.COMPLETED, store.status(2))
+        assertEquals(DownloadStatus.QUEUED, store.status(3))
+        assertEquals(listOf(1L, 2L, 4L), engine.started)
+        assertTrue(m.isIdleNow())
+    }
+
+    @Test
+    fun `retry lifts the barrier and pixeldrain rows continue in order`() = runTest {
+        store.add(1, status = DownloadStatus.FAILED, platform = Platform.PIXELDRAIN, errorCode = ErrorCode.RATE_LIMITED)
+        store.add(2, 3, platform = Platform.PIXELDRAIN)
+        val m = readyManager()
+        m.reconcileOnStartup()
+        m.start()
+        runCurrent()
+        assertTrue(engine.started.isEmpty())
+
+        store.requeueRateLimited()
+        m.start()
+        runCurrent()
+        assertEquals(listOf(1L, 2L), engine.started)
+    }
+
+    @Test
+    fun `deleting the limited row lets the queue continue`() = runTest {
+        store.add(1, status = DownloadStatus.FAILED, platform = Platform.PIXELDRAIN, errorCode = ErrorCode.RATE_LIMITED)
+        store.add(2, platform = Platform.PIXELDRAIN)
+        val m = readyManager()
+        m.reconcileOnStartup()
+        store.delete(1)
+        m.resumeIfQueued()
+        runCurrent()
+        assertEquals(listOf(2L), engine.started)
+    }
+
+    @Test
+    fun `two rows limited at once give a single failed notification`() = runTest {
+        store.add(1, 2, platform = Platform.PIXELDRAIN)
+        val m = readyManager()
+        m.reconcileOnStartup()
+        m.start()
+        runCurrent()
+        engine.fail(1, rateLimited())
+        runCurrent()
+        engine.fail(2, rateLimited())
+        runCurrent()
+        assertEquals(DownloadStatus.FAILED, store.status(2))
+        verify(exactly = 1) { notifier.notifyFailed(any(), ErrorCode.RATE_LIMITED) }
+    }
+
+    @Test
+    fun `two rows limited concurrently give a single failed notification`() = runTest {
+        store.add(1, 2, platform = Platform.PIXELDRAIN)
+        store.barrierCheckDelayMs = 100
+        val m = readyManager()
+        m.reconcileOnStartup()
+        m.start()
+        runCurrent()
+        assertEquals(listOf(1L, 2L), engine.started)
+
+        engine.fail(1, rateLimited())
+        engine.fail(2, rateLimited())
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(DownloadStatus.FAILED, store.status(1))
+        assertEquals(DownloadStatus.FAILED, store.status(2))
+        verify(exactly = 1) { notifier.notifyFailed(any(), ErrorCode.RATE_LIMITED) }
+    }
+
+    @Test
+    fun `other failures of pixeldrain rows still notify each time`() = runTest {
+        store.add(1, 2, platform = Platform.PIXELDRAIN)
+        val m = readyManager()
+        m.reconcileOnStartup()
+        m.start()
+        runCurrent()
+        engine.fail(1, FdvException(ErrorCode.NETWORK, "x"))
+        engine.fail(2, FdvException(ErrorCode.NETWORK, "x"))
+        runCurrent()
+        verify(exactly = 2) { notifier.notifyFailed(any(), ErrorCode.NETWORK) }
+    }
+
+    @Test
+    fun `barrier survives a new manager on the same store and the service goes idle`() = runTest {
+        store.add(1, status = DownloadStatus.FAILED, platform = Platform.PIXELDRAIN, errorCode = ErrorCode.RATE_LIMITED)
+        store.add(2, platform = Platform.PIXELDRAIN)
+        val m = readyManager()
+        m.reconcileOnStartup()
+        val idle = mutableListOf<Boolean>()
+        backgroundScope.launch { m.idle.collect { idle += it } }
+        m.resumeIfQueued()
+        runCurrent()
+        // Nothing runnable: the service is not started for held-back rows.
+        verify(exactly = 0) { launcher.launch() }
+        assertTrue(engine.started.isEmpty())
+        assertEquals(true, idle.last())
+        assertTrue(m.isIdleNow())
+    }
 }
 
 // ---- Fakes -----------------------------------------------------------------------------------
 
-private fun item(id: Long) = DownloadItem(
-    id = id, sourceUrl = "https://youtu.be/$id", platform = Platform.YOUTUBE, extractorKey = "Youtube", mediaId = "$id",
-    title = "Video $id", uploader = null, thumbnailUrl = null, durationSeconds = 10, choice = FormatChoice.Video(720),
+internal fun item(id: Long, platform: Platform = Platform.YOUTUBE, choice: FormatChoice = FormatChoice.Video(720)) = DownloadItem(
+    id = id, sourceUrl = "https://youtu.be/$id", platform = platform, extractorKey = "Youtube", mediaId = "$id",
+    title = "Video $id", uploader = null, thumbnailUrl = null, durationSeconds = 10, choice = choice,
     status = DownloadStatus.QUEUED, downloadedBytes = null, totalBytes = null, contentUri = null, fileName = null,
     mimeType = null, fileSizeBytes = null, fileMissing = false, errorCode = null, createdAt = 0, startedAt = null,
     completedAt = null,
 )
 
 /** In-memory store with the same conditional transitions as DownloadItemDao. */
-private class FakeQueueStore : DownloadQueueStore {
+internal class FakeQueueStore : DownloadQueueStore {
     data class Row(val item: DownloadItem, val status: DownloadStatus, val errorCode: ErrorCode? = null)
 
     val rows = sortedMapOf<Long, Row>()
     private val pending = MutableStateFlow(0)
 
-    fun add(vararg ids: Long, status: DownloadStatus = DownloadStatus.QUEUED) {
-        ids.forEach { rows[it] = Row(item(it), status) }
+    /** Every status a row went through, in order, starting with the status it was added with. */
+    val history = mutableMapOf<Long, MutableList<DownloadStatus>>()
+
+    fun add(
+        vararg ids: Long,
+        status: DownloadStatus = DownloadStatus.QUEUED,
+        platform: Platform = Platform.YOUTUBE,
+        errorCode: ErrorCode? = null,
+        choice: FormatChoice = FormatChoice.Video(720),
+    ) {
+        ids.forEach {
+            rows[it] = Row(item(it, platform, choice), status, errorCode)
+            history[it] = mutableListOf(status)
+        }
         refresh()
     }
 
     fun status(id: Long) = rows.getValue(id).status
 
+    /** Same effect as DownloadItemDao.requeue ("Retry"). */
+    fun requeue(id: Long) {
+        transition(id, setOf(DownloadStatus.FAILED, DownloadStatus.CANCELED, DownloadStatus.INTERRUPTED), DownloadStatus.QUEUED)
+    }
+
+    /** Same effect as DownloadItemDao.requeueRateLimited. */
+    fun requeueRateLimited() {
+        rows.entries.filter { it.value.isBarrier() }.forEach { (id, row) ->
+            rows[id] = row.copy(status = DownloadStatus.QUEUED, errorCode = null)
+        }
+        refresh()
+    }
+
+    fun delete(id: Long) {
+        rows.remove(id)
+        refresh()
+    }
+
+    private fun Row.isBarrier() =
+        item.platform == Platform.PIXELDRAIN && status == DownloadStatus.FAILED && errorCode == ErrorCode.RATE_LIMITED
+
+    /** Mirrors DownloadItemDao.PIXELDRAIN_BLOCKED. */
+    private fun Row.blocked() = item.platform == Platform.PIXELDRAIN && rows.values.any { it.isBarrier() }
+
+    private fun Row.runnableQueued() = status == DownloadStatus.QUEUED && !blocked()
+
     private fun refresh() {
-        pending.value = rows.values.count { it.status.isPending }
+        pending.value = rows.values.count { it.status.isRunning || it.runnableQueued() }
     }
 
     private fun transition(id: Long, from: Set<DownloadStatus>, to: DownloadStatus, code: ErrorCode? = null): Boolean {
         val row = rows[id] ?: return false
         if (row.status !in from) return false
         rows[id] = row.copy(status = to, errorCode = code ?: row.errorCode)
+        history.getOrPut(id) { mutableListOf() } += to
         refresh()
         return true
     }
 
-    private val running = setOf(DownloadStatus.DOWNLOADING, DownloadStatus.PROCESSING)
+    /** Mirrors DownloadItemDao.RUNNING. */
+    private val running = setOf(DownloadStatus.DOWNLOADING, DownloadStatus.PROCESSING, DownloadStatus.CONVERTING)
 
     override suspend fun reconcileAfterProcessStart(now: Long) {
         rows.keys.toList().forEach { transition(it, running, DownloadStatus.INTERRUPTED) }
     }
 
     override suspend fun nextQueued(): QueuedDownload? =
-        rows.values.firstOrNull { it.status == DownloadStatus.QUEUED }?.let { QueuedDownload(it.item, it.item.sourceUrl) }
+        rows.values.firstOrNull { it.runnableQueued() }?.let { QueuedDownload(it.item, it.item.sourceUrl) }
 
-    override suspend fun claim(id: Long, now: Long) = transition(id, setOf(DownloadStatus.QUEUED), DownloadStatus.DOWNLOADING)
+    override suspend fun claim(id: Long, now: Long): Boolean {
+        if (rows[id]?.blocked() == true) return false
+        return transition(id, setOf(DownloadStatus.QUEUED), DownloadStatus.DOWNLOADING)
+    }
     override suspend fun markProcessing(id: Long) {
-        transition(id, running, DownloadStatus.PROCESSING)
+        transition(id, setOf(DownloadStatus.DOWNLOADING, DownloadStatus.PROCESSING), DownloadStatus.PROCESSING)
+    }
+    override suspend fun markConverting(id: Long) {
+        transition(id, running, DownloadStatus.CONVERTING)
     }
     override suspend fun updateBytes(id: Long, downloadedBytes: Long?, totalBytes: Long?) = Unit
     override suspend fun markCompleted(id: Long, saved: SavedMedia, now: Long) = transition(id, running, DownloadStatus.COMPLETED)
@@ -377,13 +909,22 @@ private class FakeQueueStore : DownloadQueueStore {
         rows.keys.toList().forEach { cancelIfQueued(it) }
     }
     override suspend fun markInterrupted(id: Long) = transition(id, running, DownloadStatus.INTERRUPTED)
-    override suspend fun hasQueued() = rows.values.any { it.status == DownloadStatus.QUEUED }
-    override fun observePendingCount(): Flow<Int> = pending
+    override suspend fun hasRunnableQueued() = rows.values.any { it.runnableQueued() }
+    override fun observeRunnablePendingCount(): Flow<Int> = pending
+    /** > 0 lets two failing jobs interleave between the barrier check and markFailed. */
+    var barrierCheckDelayMs = 0L
+
+    override suspend fun hasRateLimitBarrier(excludingId: Long): Boolean {
+        val found = rows.any { (id, row) -> id != excludingId && row.isBarrier() }
+        if (barrierCheckDelayMs > 0) delay(barrierCheckDelayMs)
+        return found
+    }
 }
 
 /** Each download suspends until the test calls [finish] or [fail]. */
-private class FakeEngine : DownloadEngine {
+internal class FakeEngine : DownloadEngine {
     val started = mutableListOf<Long>()
+    val requests = mutableListOf<EngineDownloadRequest>()
     val cancelled = mutableListOf<Long>()
 
     /** Simulates the time the yt-dlp process needs to exit after being destroyed. */
@@ -410,6 +951,7 @@ private class FakeEngine : DownloadEngine {
     override fun download(request: EngineDownloadRequest): Flow<EngineDownloadEvent> = flow {
         val id = request.processId.removePrefix("dl-").toLong()
         started += id
+        requests += request
         emit(EngineDownloadEvent.Progress(DownloadProgress(0.5f, 100, 1, 5, 10)))
         try {
             val result = gate(id).await()

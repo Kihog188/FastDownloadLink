@@ -25,6 +25,9 @@ fun ErrorCode.messageRes(): Int = when (this) {
     ErrorCode.STORAGE_PERMISSION_DENIED -> R.string.error_storage_permission_denied
     ErrorCode.POSTPROCESS_ERROR -> R.string.error_postprocess
     ErrorCode.UNKNOWN -> R.string.error_unknown
+    ErrorCode.RATE_LIMITED -> R.string.error_rate_limited
+    ErrorCode.UNSUPPORTED_FILE -> R.string.error_unsupported_file
+    ErrorCode.NO_MEDIA_IN_LIST -> R.string.error_no_media_in_list
 }
 
 @StringRes
@@ -34,6 +37,7 @@ fun Platform.labelRes(): Int = when (this) {
     Platform.X -> R.string.platform_x
     Platform.INSTAGRAM -> R.string.platform_instagram
     Platform.FACEBOOK -> R.string.platform_facebook
+    Platform.PIXELDRAIN -> R.string.platform_pixeldrain
     Platform.OTHER -> R.string.platform_other
 }
 
@@ -42,6 +46,7 @@ fun DownloadStatus.labelRes(): Int = when (this) {
     DownloadStatus.QUEUED -> R.string.status_waiting
     DownloadStatus.DOWNLOADING -> R.string.status_downloading
     DownloadStatus.PROCESSING -> R.string.status_processing
+    DownloadStatus.CONVERTING -> R.string.status_converting
     DownloadStatus.COMPLETED -> R.string.status_completed
     DownloadStatus.FAILED -> R.string.status_failed
     DownloadStatus.CANCELED -> R.string.status_cancelled

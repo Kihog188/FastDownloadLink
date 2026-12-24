@@ -9,7 +9,8 @@ import org.junit.Test
 
 class YtDlpArgsTest {
 
-    private fun tokens(choice: FormatChoice) = YtDlpArgs.toTokens(YtDlpArgs.downloadOptions(choice, "/data/tmp/42/"))
+    private fun tokens(choice: FormatChoice, directFile: Boolean = false) =
+        YtDlpArgs.toTokens(YtDlpArgs.downloadOptions(choice, "/data/tmp/42/", directFile))
 
     private fun List<String>.valueOf(option: String): String? = indexOf(option).takeIf { it >= 0 }?.let { getOrNull(it + 1) }
 
@@ -53,7 +54,7 @@ class YtDlpArgsTest {
     @Test
     fun `m4a audio`() {
         val t = tokens(FormatChoice.Audio(AudioContainer.M4A))
-        assertEquals("ba[ext=m4a]/ba[acodec^=mp4a]/ba", t.valueOf("-f"))
+        assertEquals("ba[ext=m4a]/ba[acodec^=mp4a]/ba/b", t.valueOf("-f"))
         assertTrue("-x" in t)
         assertEquals("m4a", t.valueOf("--audio-format"))
         assertFalse("--audio-quality" in t)
@@ -66,5 +67,36 @@ class YtDlpArgsTest {
         assertTrue("-x" in t)
         assertEquals("mp3", t.valueOf("--audio-format"))
         assertEquals("192K", t.valueOf("--audio-quality"))
+    }
+
+    @Test
+    fun `original of a direct file downloads one format as delivered without merge, sort or extraction`() {
+        val t = tokens(FormatChoice.Original, directFile = true)
+        assertEquals("b/bv*/ba", t.valueOf("-f"))
+        assertEquals("never", t.valueOf("--fixup"))
+        listOf("-S", "--merge-output-format", "-x", "--audio-format", "--audio-quality", "--recode-video").forEach {
+            assertFalse(it, it in t)
+        }
+        assertFalse(t.valueOf("-f")!!.contains("+"))
+        // Common options are still present.
+        assertTrue("--continue" in t)
+    }
+
+    @Test
+    fun `original of a non direct source never picks video only and keeps the default fixup`() {
+        val t = tokens(FormatChoice.Original, directFile = false)
+        assertEquals("b/ba", t.valueOf("-f"))
+        assertFalse("--fixup" in t)
+        assertFalse(t.valueOf("-f")!!.contains("bv"))
+        listOf("-S", "--merge-output-format", "-x", "--audio-format", "--recode-video").forEach {
+            assertFalse(it, it in t)
+        }
+    }
+
+    @Test
+    fun `direct flag does not change video and audio choices`() {
+        listOf(FormatChoice.Video(720), FormatChoice.Audio(AudioContainer.M4A), FormatChoice.Audio(AudioContainer.MP3)).forEach {
+            assertEquals(tokens(it, directFile = false), tokens(it, directFile = true))
+        }
     }
 }

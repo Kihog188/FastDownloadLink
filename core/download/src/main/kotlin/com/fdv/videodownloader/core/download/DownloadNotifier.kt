@@ -112,8 +112,29 @@ class DownloadNotifier @Inject constructor(
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(PendingIntent.getActivity(context, requestCode(item.id), view, PENDING_FLAGS))
+            .setGroup(GROUP_COMPLETED)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .build()
         post(resultId(item.id), notification)
+        postCompletedSummary()
+    }
+
+    /** Lets the system bundle several "Download complete" notifications into one group. */
+    private fun postCompletedSummary() {
+        val summary = NotificationCompat.Builder(context, CHANNEL_RESULT)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setColor(ContextCompat.getColor(context, R.color.notification_accent))
+            .setContentTitle(context.getString(R.string.notif_done))
+            .setGroup(GROUP_COMPLETED)
+            .setGroupSummary(true)
+            // Each child alerts (once per download); the summary, re-posted every time, stays silent.
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(openDownloadsIntent(null))
+            .build()
+        post(NOTIFICATION_ID_COMPLETED_SUMMARY, summary)
     }
 
     override fun notifyFailed(item: DownloadItem, code: ErrorCode) {
@@ -174,6 +195,8 @@ class DownloadNotifier @Inject constructor(
         const val CHANNEL_PROGRESS = "downloads_progress"
         const val CHANNEL_RESULT = "downloads_result"
         const val NOTIFICATION_ID_ONGOING = 1
+        private const val NOTIFICATION_ID_COMPLETED_SUMMARY = 2
+        private const val GROUP_COMPLETED = "com.fdv.videodownloader.group.COMPLETED"
         private const val NOTIFICATION_ID_RESULT_BASE = 1_000
         private const val REQUEST_OPEN_DOWNLOADS = 1
         private const val REQUEST_CANCEL_ALL = 2

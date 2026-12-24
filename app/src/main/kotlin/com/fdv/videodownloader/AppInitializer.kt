@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Process start work, all off the main thread so Home is interactive at once:
- * 1. Room reconciliation: DOWNLOADING/PROCESSING -> INTERRUPTED, temp-dir sweep; the queue waits for it.
+ * 1. Room reconciliation: DOWNLOADING/PROCESSING/CONVERTING -> INTERRUPTED, temp-dir sweep; the queue waits for it.
  * 2. Engine init (Python / yt-dlp / ffmpeg extraction), in parallel with 1.
  * 3. Notification channels.
  */

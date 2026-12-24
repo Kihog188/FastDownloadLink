@@ -23,6 +23,8 @@ import com.fdv.videodownloader.core.designsystem.theme.FdvSpacing
 import com.fdv.videodownloader.core.designsystem.util.FdvPreviewSurface
 import com.fdv.videodownloader.core.designsystem.util.FdvPreviews
 import com.fdv.videodownloader.core.designsystem.util.currentLocale
+import com.fdv.videodownloader.core.model.AudioContainer
+import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.FormatOption
 import com.fdv.videodownloader.feature.home.R
 import com.fdv.videodownloader.core.common.R as CommonR
@@ -124,5 +126,38 @@ private fun FormatSheetPreview() = FdvPreviewSurface {
 private fun FormatSheetNoSpacePreview() = FdvPreviewSurface {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         FormatSheetContent(state = sampleSheet.copy(notEnoughSpace = true), onEvent = {})
+    }
+}
+
+/** Direct video with a known size: "Original" alone in the video group, audio rows without size. */
+private val sampleOriginalVideoSheet = FormatSheetState(
+    videoOptions = listOf(FormatOption(FormatChoice.Original, 163_000_000)),
+    audioOptions = listOf(
+        FormatOption(FormatChoice.Audio(AudioContainer.M4A), null),
+        FormatOption(FormatChoice.Audio(AudioContainer.MP3), null),
+    ),
+    selected = FormatChoice.Original,
+)
+
+/** Direct audio file: no video group at all. */
+private val sampleOriginalAudioSheet = FormatSheetState(
+    videoOptions = emptyList(),
+    audioOptions = listOf(FormatOption(FormatChoice.Original, 8_200_000)),
+    selected = FormatChoice.Original,
+)
+
+@FdvPreviews
+@Composable
+private fun FormatSheetOriginalVideoPreview() = FdvPreviewSurface {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        FormatSheetContent(state = sampleOriginalVideoSheet, onEvent = {})
+    }
+}
+
+@FdvPreviews
+@Composable
+private fun FormatSheetOriginalAudioPreview() = FdvPreviewSurface {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        FormatSheetContent(state = sampleOriginalAudioSheet, onEvent = {})
     }
 }

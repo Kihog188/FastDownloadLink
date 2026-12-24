@@ -5,7 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -166,6 +170,46 @@ class DownloadsScreenTest {
     }
 
     @Test
+    fun convertingRow_showsLabelAndPercent_noSpeedOrEta_andCloseCancels() {
+        show(DownloadsUiState(isLoading = false, active = listOf(active(40, DownloadStatus.CONVERTING, progress = 0.45f))))
+        val label = str(CommonR.string.status_converting)
+        compose.onNodeWithTag(DownloadsTestTags.activeRow(40)).assertIsDisplayed()
+        // Bar and status text are one accessibility node: "<label>, 45%", the percent only as the state.
+        compose.onNodeWithTag(DownloadsTestTags.activeRowProgress(40))
+            .assertIsDisplayed()
+            .assert(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.45f, 0f..1f)))
+            .assertContentDescriptionEquals(label)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "45%"))
+        // The visible "<label> · 45%" text is drawn, but it is cleared from the semantics tree that accessibility
+        // services read (the merged tree), so it is not a second node and the percent is read once.
+        compose.onNodeWithTag(DownloadsTestTags.activeRowStatus(40), useUnmergedTree = true)
+            .assertTextEquals("$label · 45%")
+        compose.onNodeWithTag(DownloadsTestTags.activeRowStatus(40)).assertDoesNotExist()
+        compose.onNodeWithText("45%", substring = true).assertDoesNotExist()
+        compose.onNodeWithText(str(R.string.downloads_eta, "0:18"), substring = true, useUnmergedTree = true)
+            .assertDoesNotExist()
+        compose.onNodeWithTag(DownloadsTestTags.activeRowAction(40)).assertDoesNotExist()
+        compose.onNodeWithTag(DownloadsTestTags.activeRowClose(40))
+            .assertContentDescriptionEquals(str(R.string.downloads_cd_cancel))
+            .performClick()
+        assertEquals(DownloadsEvent.Cancel(40), events.single())
+    }
+
+    @Test
+    fun convertingRow_unknownProgress_isIndeterminateWithoutPercent() {
+        show(DownloadsUiState(isLoading = false, active = listOf(active(41, DownloadStatus.CONVERTING))))
+        compose.onNodeWithTag(DownloadsTestTags.activeRowProgress(41))
+            .assert(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+            .assertContentDescriptionEquals(str(CommonR.string.status_converting))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        compose.onNodeWithText("%", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(DownloadsTestTags.activeRowClose(41))
+            .assertContentDescriptionEquals(str(R.string.downloads_cd_cancel))
+            .performClick()
+        assertEquals(DownloadsEvent.Cancel(41), events.single())
+    }
+
+    @Test
     fun failedRow_showsErrorAndRetry_andCloseRemoves() {
         show(
             DownloadsUiState(
@@ -298,6 +342,54 @@ class DownloadsScreenTest {
         compose.onNodeWithTag(DownloadsTestTags.completedRowMore(10)).performClick()
         compose.onNodeWithTag(DownloadsTestTags.MENU_COPY_LINK).performClick()
         assertEquals(listOf(DownloadsEvent.Share(10), DownloadsEvent.CopyLink(10)), events.drop(1))
+    }
+
+    // --- Original / Pixeldrain rows --------------------------------------------------------------------
+
+    @Test
+    fun pixeldrainActiveRows_showOriginalLabel_rateLimitedRetry() {
+        val original = str(CommonR.string.quality_original)
+        show(
+            DownloadsUiState(
+                isLoading = false,
+                active = listOf(
+                    active(20, DownloadStatus.FAILED, errorCode = ErrorCode.RATE_LIMITED, inlineAction = InlineAction.RETRY, choice = FormatChoice.Original)
+                        .copy(platform = Platform.PIXELDRAIN, title = "Clip A"),
+                    active(21, DownloadStatus.QUEUED, choice = FormatChoice.Original)
+                        .copy(platform = Platform.PIXELDRAIN, title = "Clip B"),
+                ),
+            ),
+        )
+        compose.onAllNodesWithText("Pixeldrain · $original").assertCountEquals(2)
+        compose.onNodeWithTag(DownloadsTestTags.activeRowStatus(20))
+            .assertTextEquals(str(CommonR.string.error_rate_limited))
+        compose.onNodeWithTag(DownloadsTestTags.activeRowAction(20))
+            .assertTextEquals(str(CommonR.string.action_retry))
+            .performClick()
+        compose.onNodeWithTag(DownloadsTestTags.activeRowAction(21)).assertDoesNotExist()
+        assertEquals(DownloadsEvent.InlineActionClicked(20, InlineAction.RETRY), events.single())
+    }
+
+    @Test
+    fun pixeldrainCompletedRow_metaIsPlatformOriginalSize() {
+        val original = str(CommonR.string.quality_original)
+        show(
+            DownloadsUiState(
+                tab = DownloadsTab.COMPLETED,
+                isLoading = false,
+                completedGroups = listOf(
+                    CompletedGroup(
+                        DayLabel.Today,
+                        listOf(CompletedItemUi(30, "01.01 Sample clip (A)", Platform.PIXELDRAIN, null, FormatChoice.Original, 5_000_000, fileMissing = false)),
+                    ),
+                ),
+            ),
+        )
+        compose.onNodeWithTag(DownloadsTestTags.completedRow(30))
+            .assertTextContains("Pixeldrain · $original · ", substring = true)
+        // No container or resolution next to the Original label.
+        compose.onNodeWithText("MP4", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("1080p", substring = true).assertDoesNotExist()
     }
 
     @Test

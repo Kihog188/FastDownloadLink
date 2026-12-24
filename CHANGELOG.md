@@ -2,6 +2,34 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-24
+
+### Tiếng Việt
+
+- Sửa lỗi: link trỏ thẳng tới một file video chỉ tải được âm thanh. Bảng chọn có thêm lựa chọn "Gốc" để tải nguyên file như lúc được tải lên (không chuyển mã, không giới hạn 1080p). File âm thanh trực tiếp cũng tải được bản gốc.
+- Hỗ trợ Pixeldrain:
+  - Một file (`pixeldrain.com/u/…`): hiện tên file thật, ảnh thu nhỏ và dung lượng; tải "Gốc" hoặc tách âm thanh M4A / MP3.
+  - Danh sách (`pixeldrain.com/l/…`): chọn nhiều file hoặc chọn tất cả rồi đưa vào hàng đợi; file đã tải được đánh dấu "Đã tải".
+  - Khi Pixeldrain giới hạn lượt tải: các file Pixeldrain còn chờ tạm dừng, bấm "Thử lại" ở mục bị lỗi để tải tiếp. App không lách giới hạn của Pixeldrain.
+- Video máy không phát được (ví dụ 4K HEVC 10-bit) được tự chuyển sang 720p để xem được bằng trình phát mặc định. Video máy đã phát được giữ nguyên.
+- Thông báo "Đã tải xong" của nhiều file được gộp thành một nhóm.
+
+Ghi chú:
+- Cài đè lên 1.0.0 giữ nguyên lịch sử, hàng đợi và lựa chọn gần nhất. Không thêm quyền mới.
+
+### English
+
+- Fixed: links pointing straight at a video file could only be downloaded as audio. The format sheet now offers "Original", which saves the file exactly as uploaded (no re-encoding, no 1080p cap). Direct audio files can be saved as is too.
+- Pixeldrain support:
+  - Single files (`pixeldrain.com/u/…`): real file name, thumbnail and size; download the original or extract M4A / MP3.
+  - Lists (`pixeldrain.com/l/…`): pick several files or select all and add them to the queue; files already downloaded are marked "Downloaded".
+  - When Pixeldrain limits downloads, the remaining Pixeldrain items wait; tap "Retry" on the failed item to continue. The app does not work around Pixeldrain's limits.
+- Videos your phone can't play are converted to 720p automatically (for example 4K HEVC 10-bit), so they open in the default player. Videos it already plays are left untouched.
+- "Download complete" notifications of several files are grouped.
+
+Notes:
+- Installing over 1.0.0 keeps the history, the queue and the last format choice. No new permissions.
+
 ## [1.0.0] - 2026-12-23
 
 ### Tiếng Việt

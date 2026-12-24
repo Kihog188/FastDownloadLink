@@ -5,6 +5,15 @@
     <string name="home_cd_clear_link">Xóa link</string>
     <string name="home_action_download">Tải</string>
     <string name="home_status_updating">Đang cập nhật…</string>
+    <string name="home_cd_back">Quay lại</string>
+
+    <plurals name="home_list_file_count">
+        <item quantity="other">%1$d file</item>
+    </plurals>
+
+    <string name="home_picker_select_all">Chọn tất cả</string>
+    <string name="home_picker_cd_selected_count">Chọn tất cả, %1$d trên %2$d</string>
+    <string name="home_picker_downloaded">Đã tải</string>
 
     <string name="home_format_group_video">Video</string>
     <string name="home_format_group_audio">Âm thanh</string>

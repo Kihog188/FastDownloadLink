@@ -20,6 +20,12 @@ enum class ErrorCode(
     STORAGE_PERMISSION_DENIED(retryable = false, suggestsEngineUpdate = false),
     POSTPROCESS_ERROR(retryable = true, suggestsEngineUpdate = false),
     UNKNOWN(retryable = true, suggestsEngineUpdate = true),
+    /** The source refuses downloads for now (HTTP 429/403, captcha page, availability flag). */
+    RATE_LIMITED(retryable = true, suggestsEngineUpdate = false),
+    /** A file-host item that is neither video nor audio. */
+    UNSUPPORTED_FILE(retryable = false, suggestsEngineUpdate = false),
+    /** A file list without any video/audio file. Never stored on a queue row. */
+    NO_MEDIA_IN_LIST(retryable = false, suggestsEngineUpdate = false),
 }
 
 /**

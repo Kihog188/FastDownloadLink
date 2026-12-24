@@ -16,6 +16,7 @@ import com.fdv.videodownloader.core.model.DownloadStatus
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.MediaInfo
+import com.fdv.videodownloader.core.model.Platform
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -69,6 +70,27 @@ class DownloadRepositoryImpl @Inject constructor(
         ),
     )
 
+    override suspend fun enqueueAll(downloads: List<NewDownload>): List<Long> {
+        if (downloads.isEmpty()) return emptyList()
+        val now = clock.millis()
+        return dao.insertAll(
+            downloads.map {
+                newEntity(
+                    info = it.info,
+                    platform = it.info.platform,
+                    sourceUrl = it.sourceUrl,
+                    normalizedUrl = it.normalizedUrl,
+                    choice = it.choice,
+                    initialError = it.initialError,
+                    now = now,
+                )
+            },
+        )
+    }
+
+    override fun observeCompletedMediaIds(extractorKey: String): Flow<Set<String>> =
+        dao.observeCompletedMediaIds(extractorKey).map { it.toSet() }.distinctUntilChanged()
+
     override suspend fun findCompletedDuplicate(info: MediaInfo, choice: FormatChoice): DownloadItem? {
         val c = choice.columns()
         val row = dao.findCompleted(info.extractorKey, info.id, c.type, c.height, c.audio) ?: return null
@@ -81,6 +103,11 @@ class DownloadRepositoryImpl @Inject constructor(
     }
 
     override suspend fun requeue(id: Long) {
+        val item = dao.get(id)?.asModel()
+        if (item != null && item.isRateLimitBarrier()) {
+            dao.requeueRateLimited()
+            return
+        }
         // FAILED / CANCELED / INTERRUPTED; or a COMPLETED item whose file is gone ("Download again").
         if (dao.requeue(id) == 0) dao.requeueCompleted(id)
     }
@@ -90,6 +117,7 @@ class DownloadRepositoryImpl @Inject constructor(
         if (item.status.isPending) scheduler.cancel(id)
         dao.delete(id)
         withContext(ioDispatcher) { tempFiles.delete(id) }
+        if (item.isRateLimitBarrier()) scheduler.resumeIfQueued()
     }
 
     override suspend fun deleteHistory(id: Long, alsoDeleteFile: Boolean): DeleteResult {
@@ -104,6 +132,7 @@ class DownloadRepositoryImpl @Inject constructor(
         }
         dao.delete(id)
         if (item.status != DownloadStatus.COMPLETED) withContext(ioDispatcher) { tempFiles.delete(id) }
+        if (item.isRateLimitBarrier()) scheduler.resumeIfQueued()
         return DeleteResult.Done
     }
 
@@ -122,3 +151,7 @@ class DownloadRepositoryImpl @Inject constructor(
         return exists
     }
 }
+
+/** A rate-limited Pixeldrain row holds back the other queued Pixeldrain rows. */
+private fun DownloadItem.isRateLimitBarrier(): Boolean =
+    platform == Platform.PIXELDRAIN && status == DownloadStatus.FAILED && errorCode == ErrorCode.RATE_LIMITED

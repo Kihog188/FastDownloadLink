@@ -51,9 +51,12 @@ class DownloadRepositoryImplTest {
     private val progress = MutableStateFlow<Map<Long, DownloadProgress>>(emptyMap())
     private val scheduler = object : DownloadScheduler {
         val canceled = mutableListOf<Long>()
+        var resumeCalls = 0
         override val progress = this@DownloadRepositoryImplTest.progress
         override fun start() = Unit
-        override fun resumeIfQueued() = Unit
+        override fun resumeIfQueued() {
+            resumeCalls++
+        }
         override suspend fun cancel(id: Long) {
             canceled += id
         }
@@ -120,6 +123,7 @@ class DownloadRepositoryImplTest {
 
     @Test
     fun `retry requeues a failed row and never touches completed rows`() = runTest {
+        coEvery { dao.get(3) } returns entity(3, "FAILED")
         coEvery { dao.requeue(3) } returns 1
         val repo = repository(UnconfinedTestDispatcher(testScheduler))
         repo.requeue(3)
@@ -128,6 +132,7 @@ class DownloadRepositoryImplTest {
 
     @Test
     fun `download again on a completed row with a missing file requeues it fresh`() = runTest {
+        coEvery { dao.get(3) } returns entity(3, "COMPLETED", uri = "content://m/3", missing = true)
         coEvery { dao.requeue(3) } returns 0
         coEvery { dao.requeueCompleted(3) } returns 1
         val repo = repository(UnconfinedTestDispatcher(testScheduler))
@@ -239,6 +244,111 @@ class DownloadRepositoryImplTest {
         // errorCode stays null here; DownloadsViewModel shows a FAILED row without code as UNKNOWN.
         assertNull(item.errorCode)
     }
+
+    private val pixeldrainInfo = MediaInfo(
+        id = "AbCd1234", extractorKey = "Pixeldrain", webpageUrl = "https://pixeldrain.com/u/AbCd1234",
+        platform = Platform.PIXELDRAIN, title = "Clip", uploader = null, thumbnailUrl = "https://pixeldrain.com/api/file/AbCd1234/thumbnail",
+        durationSeconds = null, formats = emptyList(), directFile = true, fileSizeBytes = 170_000_000,
+        canonicalUrl = "https://pixeldrain.com/u/AbCd1234", engineUrl = "https://pixeldrain.com/api/file/AbCd1234",
+    )
+
+    @Test
+    fun `enqueueAll inserts original rows in order with urls and known size`() = runTest {
+        val captured = slot<List<DownloadItemEntity>>()
+        coEvery { dao.insertAll(capture(captured)) } returns listOf(10, 11)
+        val second = pixeldrainInfo.copy(id = "Second00", fileSizeBytes = null)
+        val repo = repository(UnconfinedTestDispatcher(testScheduler))
+        val ids = repo.enqueueAll(
+            listOf(pixeldrainInfo, second).map {
+                NewDownload(it, it.canonicalUrl!!, it.engineUrl!!, FormatChoice.Original)
+            },
+        )
+        assertEquals(listOf(10L, 11L), ids)
+        val rows = captured.captured
+        assertEquals(listOf("AbCd1234", "Second00"), rows.map { it.mediaId })
+        with(rows[0]) {
+            assertEquals("ORIGINAL", choiceType)
+            assertNull(videoHeight)
+            assertNull(audioContainer)
+            assertEquals("PIXELDRAIN", platform)
+            assertEquals("Pixeldrain", extractorKey)
+            assertEquals("https://pixeldrain.com/u/AbCd1234", sourceUrl)
+            assertEquals("https://pixeldrain.com/api/file/AbCd1234", normalizedUrl)
+            assertEquals(170_000_000L, totalBytes)
+            assertEquals("QUEUED", status)
+        }
+        assertNull(rows[1].totalBytes)
+    }
+
+    @Test
+    fun `enqueueAll with an initial error inserts FAILED rows and empty input inserts nothing`() = runTest {
+        val captured = slot<List<DownloadItemEntity>>()
+        coEvery { dao.insertAll(capture(captured)) } returns listOf(1)
+        val repo = repository(UnconfinedTestDispatcher(testScheduler))
+        repo.enqueueAll(listOf(NewDownload(pixeldrainInfo, "u", "n", FormatChoice.Original, ErrorCode.STORAGE_PERMISSION_DENIED)))
+        assertEquals("FAILED", captured.captured.single().status)
+        assertEquals(emptyList<Long>(), repo.enqueueAll(emptyList()))
+        coVerify(exactly = 1) { dao.insertAll(any()) }
+    }
+
+    @Test
+    fun `original duplicate check uses the ORIGINAL choice columns`() = runTest {
+        coEvery { dao.findCompleted("Pixeldrain", "AbCd1234", "ORIGINAL", null, null) } returns
+            entity(5, "COMPLETED", uri = "content://m/5")
+        coEvery { saver.exists("content://m/5") } returns true
+        val repo = repository(UnconfinedTestDispatcher(testScheduler))
+        assertEquals(5L, repo.findCompletedDuplicate(pixeldrainInfo, FormatChoice.Original)?.id)
+    }
+
+    @Test
+    fun `completed media ids are exposed as a set`() = runTest {
+        every { dao.observeCompletedMediaIds("Pixeldrain") } returns flowOf(listOf("a", "b", "a"))
+        val repo = repository(UnconfinedTestDispatcher(testScheduler))
+        assertEquals(setOf("a", "b"), repo.observeCompletedMediaIds("Pixeldrain").first())
+    }
+
+    @Test
+    fun `retrying a rate limited pixeldrain row requeues every rate limited row`() = runTest {
+        coEvery { dao.get(7) } returns pixeldrainEntity(7, "FAILED", "RATE_LIMITED")
+        coEvery { dao.requeueRateLimited() } returns 2
+        val repo = repository(UnconfinedTestDispatcher(testScheduler))
+        repo.requeue(7)
+        coVerify { dao.requeueRateLimited() }
+        coVerify(exactly = 0) { dao.requeue(any()) }
+    }
+
+    @Test
+    fun `retrying a pixeldrain row failed for another reason requeues only that row`() = runTest {
+        coEvery { dao.get(7) } returns pixeldrainEntity(7, "FAILED", "NETWORK")
+        coEvery { dao.requeue(7) } returns 1
+        val repo = repository(UnconfinedTestDispatcher(testScheduler))
+        repo.requeue(7)
+        coVerify(exactly = 0) { dao.requeueRateLimited() }
+    }
+
+    @Test
+    fun `removing the rate limited row resumes the queue`() = runTest {
+        coEvery { dao.get(7) } returns pixeldrainEntity(7, "FAILED", "RATE_LIMITED")
+        val repo = repository(UnconfinedTestDispatcher(testScheduler))
+        repo.removeFromList(7)
+        assertEquals(1, scheduler.resumeCalls)
+
+        coEvery { dao.get(8) } returns pixeldrainEntity(8, "FAILED", "RATE_LIMITED")
+        repo.deleteHistory(8, alsoDeleteFile = false)
+        assertEquals(2, scheduler.resumeCalls)
+
+        coEvery { dao.get(9) } returns entity(9, "FAILED")
+        repo.removeFromList(9)
+        assertEquals(2, scheduler.resumeCalls)
+    }
+
+    private fun pixeldrainEntity(id: Long, status: String, errorCode: String?) = entity(id, status).copy(
+        platform = "PIXELDRAIN",
+        extractorKey = "Pixeldrain",
+        choiceType = "ORIGINAL",
+        videoHeight = null,
+        errorCode = errorCode,
+    )
 
     private fun entity(id: Long, status: String, uri: String? = null, missing: Boolean = false) = DownloadItemEntity(
         id = id,

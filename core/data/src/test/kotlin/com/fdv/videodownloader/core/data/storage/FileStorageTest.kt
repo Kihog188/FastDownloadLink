@@ -128,4 +128,137 @@ class FileStorageTest {
         assertTrue(failedRecent.exists())
         listOf(completed, canceled, interruptedOld, orphan, junk).forEach { assertFalse(it.name, it.exists()) }
     }
+
+    @Test
+    fun `original names have no quality suffix and do not repeat the extension`() {
+        assertEquals("01.01 Sample clip (A)", FileNames.baseName("01.01 Sample clip (A)", FormatChoice.Original, "mp4"))
+        assertEquals("Clip", FileNames.baseName("Clip.MP4", FormatChoice.Original, "mp4"))
+        assertEquals("Clip.mkv", FileNames.baseName("Clip.mkv", FormatChoice.Original, "mp4"))
+        assertEquals("a_b_c", FileNames.baseName("a/b:c", FormatChoice.Original, "mp4"))
+        assertEquals("video", FileNames.baseName(".mp4", FormatChoice.Original, "mp4"))
+        // Video / Audio ignore ext.
+        assertEquals("Clip.mp4 [720p]", FileNames.baseName("Clip.mp4", FormatChoice.Video(720), "mp4"))
+    }
+
+    @Test
+    fun `original names keep the length limits`() {
+        val name = FileNames.baseName("x".repeat(300), FormatChoice.Original, "mp4")
+        assertEquals(FileNames.MAX_BASE_LENGTH, name.length)
+        val cjk = FileNames.baseName("中".repeat(200), FormatChoice.Original, "mp4")
+        assertEquals("中".repeat(66), cjk)
+        assertEquals("A (1).mp4", FileNames.unique(FileNames.baseName("A", FormatChoice.Original, "mp4"), "mp4") { it == "A.mp4" })
+    }
+
+    @Test
+    fun `original output folder follows the extension`() {
+        assertTrue(FileNames.isAudioOutput(FormatChoice.Original, "MP3"))
+        assertTrue(FileNames.isAudioOutput(FormatChoice.Original, "flac"))
+        assertFalse(FileNames.isAudioOutput(FormatChoice.Original, "mp4"))
+        assertFalse(FileNames.isAudioOutput(FormatChoice.Original, "webm"))
+        assertTrue(FileNames.isAudioOutput(FormatChoice.Audio(AudioContainer.M4A), "m4a"))
+        assertFalse(FileNames.isAudioOutput(FormatChoice.Video(720), "mp3"))
+        assertEquals("Original", FileNames.qualityLabel(FormatChoice.Original))
+    }
+
+    @Test
+    fun `mime types of extra video extensions`() {
+        assertEquals("video/mp4", FileNames.mimeType("m4v", isAudio = false))
+        assertEquals("video/x-msvideo", FileNames.mimeType("avi", isAudio = false))
+        assertEquals("video/x-flv", FileNames.mimeType("flv", isAudio = false))
+        assertEquals("video/mp2t", FileNames.mimeType("ts", isAudio = false))
+    }
+
+    @Test
+    fun `invisible format characters are removed from names`() {
+        // U+202E would show "clip\u202Egpj.exe" as "clipexe.jpg"; U+200B / U+FEFF are invisible.
+        assertEquals("clipgpj.mp4 [720p]", FileNames.baseName("clip\u202Egpj.mp4", FormatChoice.Video(720)))
+        assertEquals("a b", FileNames.baseName("a\u200B b\uFEFF", FormatChoice.Original, "mp4"))
+        assertEquals("video", FileNames.baseName("\u202E\u200E", FormatChoice.Original, "mp4"))
+    }
+
+    @Test
+    fun `unknown containers get a usable saved extension`() {
+        assertEquals("mp4", FileNames.savedExtension("unknown_video"))
+        assertEquals("mp3", FileNames.savedExtension("UNKNOWN_AUDIO"))
+        assertEquals("mkv", FileNames.savedExtension("MKV"))
+        assertTrue(FileNames.isAudioOutput(FormatChoice.Original, FileNames.savedExtension("unknown_audio")))
+        assertFalse(FileNames.isAudioOutput(FormatChoice.Original, FileNames.savedExtension("unknown_video")))
+        assertEquals("video/mp4", FileNames.mimeType(FileNames.savedExtension("unknown_video"), isAudio = false))
+    }
+
+    // ---- Converted files and the done/ / conv/ layout ----------------------------------------------
+
+    @Test
+    fun `converted file is named after the original title with an mp4 extension`() {
+        val converted = File(tmp.root, "converted.mp4")
+        val original = AndroidMediaStoreSaver.target(converted, "01.01 Sample clip (A)", FormatChoice.Original, nameExt = "mkv")
+        assertEquals("01.01 Sample clip (A)", original.base)
+        assertEquals("mp4", original.ext)
+        assertEquals("video/mp4", original.mime)
+        assertFalse(original.isAudio)
+        assertEquals("01.01 Sample clip (A).mp4", FileNames.unique(original.base, original.ext) { false })
+
+        // The title carried the source extension: it is stripped with nameExt, not with "mp4".
+        val withExt = AndroidMediaStoreSaver.target(converted, "Clip.MKV", FormatChoice.Original, nameExt = "mkv")
+        assertEquals("Clip", withExt.base)
+
+        val video = AndroidMediaStoreSaver.target(converted, "Clip", FormatChoice.Video(1080), nameExt = "mp4")
+        assertEquals("Clip [1080p].mp4", FileNames.unique(video.base, video.ext) { false })
+        assertEquals("Clip [1080p] (1).mp4", FileNames.unique(video.base, video.ext) { it == "Clip [1080p].mp4" })
+    }
+
+    @Test
+    fun `save target without nameExt follows the file`() {
+        val t = AndroidMediaStoreSaver.target(File(tmp.root, "x.unknown_video"), "Clip.mp4", FormatChoice.Original, null)
+        assertEquals("Clip", t.base)
+        assertEquals("mp4", t.ext)
+        val audio = AndroidMediaStoreSaver.target(File(tmp.root, "x.m4a"), "Song", FormatChoice.Original, null)
+        assertTrue(audio.isAudio)
+        assertEquals("audio/mp4", audio.mime)
+    }
+
+    @Test
+    fun `keepFinished moves the file into done and replaces an older one`() {
+        val store = TempFileStore(tmp.root)
+        assertEquals(null, store.finishedFile(7))
+        val first = File(store.dirFor(7).apply { mkdirs() }, "a.mkv").apply { writeText("source") }
+
+        val kept = store.keepFinished(7, first)
+
+        assertFalse(first.exists())
+        assertEquals(File(store.finishedDirFor(7), "a.mkv"), kept)
+        assertEquals(kept, store.finishedFile(7))
+
+        val converted = File(store.conversionDirFor(7).apply { mkdirs() }, "converted.mp4").apply { writeText("mp4") }
+        val replaced = store.keepFinished(7, converted)
+        assertEquals(listOf("converted.mp4"), store.finishedDirFor(7).list()!!.toList())
+        assertEquals(replaced, store.finishedFile(7))
+        // Already in done/: unchanged.
+        assertEquals(replaced, store.keepFinished(7, replaced))
+    }
+
+    @Test
+    fun `an empty file in done does not count as finished`() {
+        val store = TempFileStore(tmp.root)
+        File(store.finishedDirFor(3).apply { mkdirs() }, "a.mp4").createNewFile()
+        assertEquals(null, store.finishedFile(3))
+    }
+
+    @Test
+    fun `sweep removes partial conversions but keeps finished downloads of interrupted rows`() {
+        val store = TempFileStore(tmp.root)
+        val now = 100L * 24 * 60 * 60 * 1000
+        val done = File(store.finishedDirFor(1).apply { mkdirs() }, "a.mkv").apply { writeText("source") }
+        File(store.conversionDirFor(1).apply { mkdirs() }, "converted.mp4").writeText("partial")
+        store.dirFor(1).setLastModified(now)
+        File(store.conversionDirFor(2).apply { mkdirs() }, "converted.mp4").writeText("partial")
+        store.dirFor(2).setLastModified(now)
+
+        store.sweep(mapOf(1L to DownloadStatus.INTERRUPTED, 2L to DownloadStatus.CONVERTING), now)
+
+        assertTrue(done.exists())
+        assertFalse(store.conversionDirFor(1).exists())
+        assertTrue(store.dirFor(2).exists())
+        assertFalse(store.conversionDirFor(2).exists())
+    }
 }

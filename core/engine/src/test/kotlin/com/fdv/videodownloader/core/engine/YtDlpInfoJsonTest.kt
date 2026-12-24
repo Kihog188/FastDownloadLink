@@ -1,13 +1,16 @@
 package com.fdv.videodownloader.core.engine
 
+import com.fdv.videodownloader.core.engine.dto.YtDlpFormatJson
 import com.fdv.videodownloader.core.engine.dto.YtDlpInfoParser
 import com.fdv.videodownloader.core.engine.dto.platformForExtractor
+import com.fdv.videodownloader.core.engine.dto.toMediaFormat
 import com.fdv.videodownloader.core.engine.dto.toMediaInfo
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.Platform
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -121,5 +124,94 @@ class YtDlpInfoJsonTest {
         val parsed = YtDlpInfoParser.parse(output)
         assertEquals("abc", parsed.id)
         assertEquals("18", parsed.formats?.single()?.formatId)
+    }
+
+    @Test
+    fun `generic direct mp4 keeps its single format as video with unknown resolution`() {
+        val info = parse("generic-direct-mp4.json")
+        assertTrue(info.directFile)
+        assertEquals(Platform.OTHER, info.platform)
+        assertEquals("AbCd1234", info.title)
+        val only = info.formats.single()
+        assertEquals("mp4", only.formatId)
+        assertEquals("mp4", only.ext)
+        assertNull(only.height)
+        assertTrue(only.hasVideo)
+        // audio_ext "none" is ignored for direct video files.
+        assertTrue(only.hasAudio)
+        assertNull(info.fileSizeBytes)
+    }
+
+    @Test
+    fun `generic direct mp3 is audio only and reports its size`() {
+        val info = parse("generic-direct-mp3.json")
+        assertTrue(info.directFile)
+        val only = info.formats.single()
+        assertFalse(only.hasVideo)
+        assertTrue(only.hasAudio)
+        assertEquals(8_600_000L, info.fileSizeBytes)
+    }
+
+    @Test
+    fun `generic mixed keeps both formats`() {
+        val info = parse("generic-mixed.json")
+        assertFalse(info.directFile)
+        assertNull(info.fileSizeBytes)
+        assertEquals(720, info.formats.single { it.formatId == "hls-720" }.height)
+        val unknown = info.formats.single { it.formatId == "direct" }
+        assertTrue(unknown.hasVideo)
+        assertNull(unknown.height)
+    }
+
+    private fun classify(
+        vcodec: String? = null,
+        acodec: String? = null,
+        ext: String? = null,
+        width: Int? = null,
+        height: Int? = null,
+        videoExt: String? = null,
+        audioExt: String? = null,
+        formatNote: String? = null,
+    ): Pair<String?, String?>? = YtDlpFormatJson(
+        formatId = "f",
+        ext = ext,
+        vcodec = vcodec,
+        acodec = acodec,
+        width = width,
+        height = height,
+        videoExt = videoExt,
+        audioExt = audioExt,
+        formatNote = formatNote,
+    ).toMediaFormat()?.let { it.videoCodec to it.audioCodec }
+
+    @Test
+    fun `classification table`() {
+        // 1. vcodec none -> audio only.
+        assertEquals(null to "opus", classify(vcodec = "none", acodec = "opus", ext = "webm"))
+        assertEquals(null to "unknown", classify(vcodec = "none", ext = "m4a"))
+        assertNull(classify(vcodec = "none", acodec = "none", ext = "jpg"))
+        // 2. vcodec set.
+        assertEquals("avc1" to "mp4a", classify(vcodec = "avc1", acodec = "mp4a"))
+        assertEquals("avc1" to null, classify(vcodec = "avc1", acodec = "none"))
+        assertEquals("avc1" to null, classify(vcodec = "avc1"))
+        // 3. dimensions.
+        assertEquals("unknown" to "unknown", classify(width = 640, height = 360, ext = "mp4"))
+        assertEquals("unknown" to null, classify(acodec = "none", height = 360))
+        // 4. video_ext set (audio_ext none ignored).
+        assertEquals("unknown" to "unknown", classify(ext = "mp4", videoExt = "mp4", audioExt = "none"))
+        assertEquals("unknown" to "unknown", classify(ext = "unknown_video", videoExt = "webm"))
+        // 5. no codec info + video extension.
+        assertEquals("unknown" to "unknown", classify(ext = "MKV"))
+        assertEquals("unknown" to "unknown", classify(ext = "ts"))
+        // 6. audio evidence.
+        assertEquals(null to "unknown", classify(ext = "mp3", videoExt = "none", audioExt = "mp3"))
+        assertEquals(null to "unknown", classify(ext = "flac"))
+        assertEquals(null to "aac", classify(acodec = "aac", ext = "aac"))
+        // 7. nothing known -> dropped.
+        assertNull(classify(ext = "bin"))
+        assertNull(classify(ext = "pdf", videoExt = "none", audioExt = "none"))
+        // Storyboards are still dropped.
+        assertNull(classify(vcodec = "none", acodec = "none", ext = "mhtml", width = 160, height = 90))
+        assertNull(classify(ext = "mp4", videoExt = "mp4", formatNote = "storyboard"))
     }
 }

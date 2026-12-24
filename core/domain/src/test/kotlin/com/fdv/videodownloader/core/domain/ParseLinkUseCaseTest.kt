@@ -1,5 +1,6 @@
 package com.fdv.videodownloader.core.domain
 
+import com.fdv.videodownloader.core.model.LinkTarget
 import com.fdv.videodownloader.core.model.Platform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -188,5 +189,81 @@ class ParseLinkUseCaseTest {
         val r = valid("HTTPS://WWW.YOUTUBE.COM/watch?v=abc")
         assertEquals(Platform.YOUTUBE, r.platform)
         assertEquals("https://WWW.YOUTUBE.COM/watch?v=abc", r.normalizedUrl)
+    }
+
+    // --- Pixeldrain -----------------------------------------------------------------
+
+    @Test
+    fun `pixeldrain file links normalise to the u page and target the file api`() {
+        listOf(
+            "https://pixeldrain.com/u/AbCd1234",
+            "http://pixeldrain.com/u/AbCd1234",
+            "https://www.pixeldrain.com/u/AbCd1234/",
+            "https://pixeldrain.com/u/AbCd1234?download",
+            "https://pixeldrain.com/api/file/AbCd1234",
+            "https://pixeldrain.com/api/file/AbCd1234/info",
+            "https://pixeldrain.com/api/file/AbCd1234?download",
+            "https://PIXELDRAIN.com/u/AbCd1234#x",
+        ).forEach { url ->
+            val result = valid(url, fromShare = false)
+            assertEquals(url, Platform.PIXELDRAIN, result.platform)
+            assertEquals(url, "https://pixeldrain.com/u/AbCd1234", result.normalizedUrl)
+            assertEquals(url, LinkTarget.PixeldrainFile("AbCd1234"), result.target)
+        }
+    }
+
+    @Test
+    fun `pixeldrain list links keep the l page and drop the fragment`() {
+        listOf("https://pixeldrain.com/l/ListId01", "https://pixeldrain.com/l/ListId01#item=3", "pixeldrain.com/l/ListId01").forEach {
+            val result = valid(it)
+            assertEquals(it, "https://pixeldrain.com/l/ListId01", result.normalizedUrl)
+            assertEquals(it, LinkTarget.PixeldrainList("ListId01"), result.target)
+        }
+    }
+
+    @Test
+    fun `pixeldrain link without scheme inside shared text is found and keeps the source`() {
+        val result = valid("Xem nè pixeldrain.com/u/AbCd1234 hay lắm")
+        assertEquals("https://pixeldrain.com/u/AbCd1234", result.sourceUrl)
+        assertEquals(Platform.PIXELDRAIN, result.platform)
+    }
+
+    @Test
+    fun `pixeldrain prefix without a valid id is invalid`() {
+        listOf(
+            "https://pixeldrain.com/u/",
+            "https://pixeldrain.com/l",
+            "https://pixeldrain.com/api/file",
+            "https://pixeldrain.com/u/abc-def",
+            "https://pixeldrain.com/u/abc_def",
+        ).forEach { assertEquals(it, LinkParseResult.Invalid, parse(it, fromShare = false)) }
+    }
+
+    @Test
+    fun `other pixeldrain pages are unsupported and never go to the engine`() {
+        listOf(
+            "https://pixeldrain.com",
+            "https://pixeldrain.com/",
+            "https://pixeldrain.com/d/abc123",
+            "https://pixeldrain.com/user/someone",
+            "https://pixeldrain.com/api/file/abc/thumbnail",
+            "https://pixeldrain.com/u/abc/extra",
+        ).forEach {
+            assertEquals(it, LinkParseResult.Unsupported(it, Platform.PIXELDRAIN), parse(it, fromShare = false))
+        }
+    }
+
+    @Test
+    fun `other links target the engine with the normalised url`() {
+        val result = valid("https://youtu.be/k3Xb9Qm2LwE?si=abc")
+        assertEquals(LinkTarget.Engine("https://youtu.be/k3Xb9Qm2LwE"), result.target)
+        val direct = valid("https://example.com/media/clip.mp4")
+        assertEquals(Platform.OTHER, direct.platform)
+        assertEquals(LinkTarget.Engine("https://example.com/media/clip.mp4"), direct.target)
+    }
+
+    @Test
+    fun `pixeldrain subdomains are not pixeldrain`() {
+        assertEquals(Platform.OTHER, valid("https://sia.pixeldrain.com/u/abc").platform)
     }
 }

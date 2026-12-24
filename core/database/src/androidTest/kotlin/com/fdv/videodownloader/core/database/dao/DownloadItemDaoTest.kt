@@ -188,4 +188,125 @@ class DownloadItemDaoTest {
         assertNull(dao.get(id))
         assertNotNull(dao.getIdsAndStatuses())
     }
+
+    private fun pixeldrain(id: String, status: String = "QUEUED", errorCode: String? = null) = row(mediaId = id).copy(
+        sourceUrl = "https://pixeldrain.com/u/$id",
+        normalizedUrl = "https://pixeldrain.com/api/file/$id",
+        platform = "PIXELDRAIN",
+        extractorKey = "Pixeldrain",
+        choiceType = DownloadItemEntity.CHOICE_ORIGINAL,
+        videoHeight = null,
+        audioContainer = null,
+        status = status,
+        errorCode = errorCode,
+    )
+
+    @Test
+    fun rateLimitedPixeldrainRowHoldsBackOtherPixeldrainRowsOnly() = runBlocking {
+        dao.insert(pixeldrain("limited", status = "FAILED", errorCode = "RATE_LIMITED"))
+        val waiting = dao.insert(pixeldrain("next"))
+        val youtube = dao.insert(row(mediaId = "yt"))
+
+        assertTrue(dao.hasRateLimitBarrier(excludingId = 0))
+        assertEquals(youtube, dao.nextQueued()?.id)
+        assertEquals(0, dao.claim(waiting, now = 1))
+        assertEquals(1, dao.observeRunnablePendingCount().first())
+
+        assertEquals(1, dao.claim(youtube, now = 1))
+        assertNull(dao.nextQueued())
+        assertFalse(dao.hasRunnableQueued())
+
+        assertEquals(1, dao.requeueRateLimited())
+        assertTrue(dao.hasRunnableQueued())
+        assertEquals(3, dao.observeRunnablePendingCount().first())
+        assertNotNull(dao.nextQueued())
+    }
+
+    @Test
+    fun otherFailuresDoNotBlock() = runBlocking {
+        dao.insert(pixeldrain("net", status = "FAILED", errorCode = "NETWORK"))
+        val waiting = dao.insert(pixeldrain("next"))
+        assertFalse(dao.hasRateLimitBarrier(excludingId = 0))
+        assertEquals(waiting, dao.nextQueued()?.id)
+    }
+
+    @Test
+    fun barrierExcludesTheGivenRow() = runBlocking {
+        val limited = dao.insert(pixeldrain("limited", status = "FAILED", errorCode = "RATE_LIMITED"))
+        assertFalse(dao.hasRateLimitBarrier(excludingId = limited))
+    }
+
+    @Test
+    fun insertAllKeepsOrderInOneCall() = runBlocking {
+        val rows = (1..1_000).map { pixeldrain("f$it") }
+        val ids = dao.insertAll(rows)
+        assertEquals(1_000, ids.size)
+        assertEquals(ids.sorted(), ids)
+        assertEquals("f1", dao.get(ids.first())?.mediaId)
+        assertEquals("f1000", dao.get(ids.last())?.mediaId)
+    }
+
+    @Test
+    fun completedMediaIdsSkipMissingFiles() = runBlocking {
+        val a = dao.insert(pixeldrain("a"))
+        val b = dao.insert(pixeldrain("b"))
+        dao.insert(pixeldrain("c"))
+        dao.claim(a, 1); dao.claim(b, 1)
+        dao.markCompleted(a, "content://m/a", "a.mp4", "video/mp4", 1, now = 2)
+        dao.markCompleted(b, "content://m/b", "b.mp4", "video/mp4", 1, now = 2)
+        dao.setFileMissing(b, true)
+        assertEquals(listOf("a"), dao.observeCompletedMediaIds("Pixeldrain").first())
+        assertTrue(dao.observeCompletedMediaIds("Youtube").first().isEmpty())
+    }
+
+    // ---- CONVERTING ------------------------------------------------------------------------------
+
+    private suspend fun converting(mediaId: String): Long {
+        val id = dao.insert(row(mediaId = mediaId))
+        dao.claim(id, 1)
+        dao.markProcessing(id)
+        assertEquals(1, dao.markConverting(id))
+        return id
+    }
+
+    @Test
+    fun convertingCountsAsRunning() = runBlocking {
+        val id = converting("c")
+        dao.insert(row(mediaId = "q"))
+        assertEquals("CONVERTING", dao.get(id)?.status)
+        assertTrue(dao.observeHasRunning().first())
+        assertEquals(2, dao.observeRunnablePendingCount().first())
+    }
+
+    @Test
+    fun convertingIsInterruptedOnRestart() = runBlocking {
+        val id = converting("c")
+        assertEquals(1, dao.interruptRunning())
+        assertEquals("INTERRUPTED", dao.get(id)?.status)
+    }
+
+    @Test
+    fun convertingCanCompleteFailCancelOrBeInterrupted() = runBlocking {
+        val completed = converting("a")
+        assertEquals(1, dao.markCompleted(completed, "content://m/a", "a.mp4", "video/mp4", 5, now = 2))
+        assertEquals("COMPLETED", dao.get(completed)?.status)
+        val failed = converting("b")
+        assertEquals(1, dao.markFailed(failed, "UNKNOWN", null))
+        val canceled = converting("c")
+        assertEquals(1, dao.markCanceled(canceled))
+        assertEquals("CANCELED", dao.get(canceled)?.status)
+        val interrupted = converting("d")
+        assertEquals(1, dao.markInterrupted(interrupted))
+        assertEquals("INTERRUPTED", dao.get(interrupted)?.status)
+    }
+
+    @Test
+    fun markProcessingDoesNotMoveConvertingBack_andMarkConvertingNeedsARunningRow() = runBlocking {
+        val id = converting("c")
+        assertEquals(0, dao.markProcessing(id))
+        assertEquals("CONVERTING", dao.get(id)?.status)
+        assertEquals(1, dao.markConverting(id))
+        val queued = dao.insert(row(mediaId = "q"))
+        assertEquals(0, dao.markConverting(queued))
+    }
 }

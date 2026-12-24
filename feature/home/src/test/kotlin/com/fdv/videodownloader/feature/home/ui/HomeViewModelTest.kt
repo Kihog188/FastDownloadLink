@@ -18,8 +18,11 @@ import com.fdv.videodownloader.core.model.EngineUpdateState
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
 import com.fdv.videodownloader.core.model.FormatChoice
+import com.fdv.videodownloader.core.model.LinkContent
+import com.fdv.videodownloader.core.model.LinkTarget
 import com.fdv.videodownloader.core.model.MediaFormat
 import com.fdv.videodownloader.core.model.MediaInfo
+import com.fdv.videodownloader.core.model.MediaList
 import com.fdv.videodownloader.core.model.Platform
 import com.fdv.videodownloader.feature.home.MainDispatcherRule
 import io.mockk.coEvery
@@ -101,7 +104,7 @@ class HomeViewModelTest {
     private val HomeViewModel.state get() = uiState.value
 
     private suspend fun HomeViewModel.loadPreview(text: String = "https://youtu.be/k3Xb9Qm2LwE?si=abc") {
-        coEvery { mediaRepo.fetch(any()) } returns info
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.Single(info)
         onEvent(HomeEvent.InputChanged(text))
         onEvent(HomeEvent.Submit)
     }
@@ -130,7 +133,7 @@ class HomeViewModelTest {
     @Test
     fun `valid link shows platform while loading then the preview`() = runTest {
         val gate = CompletableDeferred<MediaInfo>()
-        coEvery { mediaRepo.fetch("https://youtu.be/k3Xb9Qm2LwE") } coAnswers { gate.await() }
+        coEvery { mediaRepo.fetch(LinkTarget.Engine("https://youtu.be/k3Xb9Qm2LwE")) } coAnswers { LinkContent.Single(gate.await()) }
         val vm = viewModel()
         vm.onEvent(HomeEvent.InputChanged("https://youtu.be/k3Xb9Qm2LwE?si=abc"))
         vm.onEvent(HomeEvent.Submit)
@@ -144,7 +147,7 @@ class HomeViewModelTest {
 
     @Test
     fun `clearing the field cancels the fetch and returns to idle`() = runTest {
-        coEvery { mediaRepo.fetch(any()) } coAnswers { CompletableDeferred<MediaInfo>().await() }
+        coEvery { mediaRepo.fetch(any()) } coAnswers { LinkContent.Single(CompletableDeferred<MediaInfo>().await()) }
         val vm = viewModel()
         vm.onEvent(HomeEvent.InputChanged("https://youtu.be/abc"))
         vm.onEvent(HomeEvent.Submit)
@@ -203,7 +206,7 @@ class HomeViewModelTest {
 
     @Test
     fun `shared text replaces the field with the extracted link and fetches`() = runTest {
-        coEvery { mediaRepo.fetch("https://vt.tiktok.com/ZSabc/") } returns info.copy(platform = Platform.TIKTOK)
+        coEvery { mediaRepo.fetch(LinkTarget.Engine("https://vt.tiktok.com/ZSabc/")) } returns LinkContent.Single(info.copy(platform = Platform.TIKTOK))
         val vm = viewModel()
         inbox.offer("Xem video này https://vt.tiktok.com/ZSabc/ #fyp")
 
@@ -369,9 +372,155 @@ class HomeViewModelTest {
 
     @Test
     fun `input is restored after process death and the preview is fetched again`() = runTest {
-        coEvery { mediaRepo.fetch("https://youtu.be/abc") } returns info
+        coEvery { mediaRepo.fetch(LinkTarget.Engine("https://youtu.be/abc")) } returns LinkContent.Single(info)
         val vm = viewModel(SavedStateHandle(mapOf("home_input" to "https://youtu.be/abc")))
         assertEquals("https://youtu.be/abc", vm.state.input)
         assertTrue(vm.state.result is HomeResult.Preview)
+    }
+
+    // --- Pixeldrain / Original ------------------------------------------------------------
+
+    private fun pixeldrainFile(id: String, size: Long? = 170_000_000) = MediaInfo(
+        id = id, extractorKey = "Pixeldrain", webpageUrl = "https://pixeldrain.com/u/$id", platform = Platform.PIXELDRAIN,
+        title = "01.01 Sample clip (A)", uploader = null, thumbnailUrl = "https://pixeldrain.com/api/file/$id/thumbnail",
+        durationSeconds = null, formats = listOf(MediaFormat("original", "mp4", null, "unknown", "unknown", size, null)),
+        directFile = true, fileSizeBytes = size,
+        canonicalUrl = "https://pixeldrain.com/u/$id", engineUrl = "https://pixeldrain.com/api/file/$id",
+    )
+
+    private val pixeldrainList = MediaList(
+        id = "ListId01", title = "Trailer", platform = Platform.PIXELDRAIN,
+        items = listOf(pixeldrainFile("a", 100), pixeldrainFile("b", 200), pixeldrainFile("c", null)),
+    )
+
+    @Test
+    fun `pixeldrain label shows while loading and the file preview carries its size`() = runTest {
+        val gate = CompletableDeferred<LinkContent>()
+        coEvery { mediaRepo.fetch(LinkTarget.PixeldrainFile("AbCd1234")) } coAnswers { gate.await() }
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/u/AbCd1234"))
+        vm.onEvent(HomeEvent.Submit)
+        assertEquals(Platform.PIXELDRAIN, vm.state.platform)
+        assertEquals(HomeResult.Loading, vm.state.result)
+
+        gate.complete(LinkContent.Single(pixeldrainFile("AbCd1234")))
+        val preview = (vm.state.result as HomeResult.Preview).media
+        assertEquals("01.01 Sample clip (A)", preview.title)
+        assertNull(preview.uploader)
+        assertNull(preview.durationSeconds)
+        assertEquals(170_000_000L, preview.sizeBytes)
+    }
+
+    @Test
+    fun `pixeldrain file sheet has one Original row preselected, then M4A and MP3`() = runTest {
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.Single(pixeldrainFile("AbCd1234"))
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/u/AbCd1234"))
+        vm.onEvent(HomeEvent.Submit)
+        vm.onEvent(HomeEvent.OpenFormatSheet)
+        val sheet = vm.state.formatSheet!!
+        assertEquals(listOf(FormatChoice.Original), sheet.videoOptions.map { it.choice })
+        assertEquals(170_000_000L, sheet.videoOptions.single().estimatedBytes)
+        assertEquals(2, sheet.audioOptions.size)
+        assertEquals(FormatChoice.Original, sheet.selected)
+    }
+
+    @Test
+    fun `original already downloaded shows the dialog`() = runTest {
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.Single(pixeldrainFile("AbCd1234"))
+        coEvery { enqueue.precheck(any(), FormatChoice.Original, 170_000_000L, false) } returns EnqueueResult.AlreadyDownloaded(9)
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/u/AbCd1234"))
+        vm.onEvent(HomeEvent.Submit)
+        vm.onEvent(HomeEvent.OpenFormatSheet)
+        vm.onEvent(HomeEvent.ConfirmDownload)
+        assertEquals(HomeDialog.AlreadyDownloaded(9), vm.state.dialog)
+    }
+
+    @Test
+    fun `list shows a list preview and Download opens the file picker`() = runTest {
+        coEvery { mediaRepo.fetch(LinkTarget.PixeldrainList("ListId01")) } returns LinkContent.FileList(pixeldrainList)
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/l/ListId01"))
+        vm.onEvent(HomeEvent.Submit)
+
+        assertEquals(
+            HomeResult.ListPreview(ListPreviewUi("Trailer", "https://pixeldrain.com/api/file/a/thumbnail", 3, 300)),
+            vm.state.result,
+        )
+        vm.onEvent(HomeEvent.OpenFormatSheet)
+        assertNull(vm.state.formatSheet)
+        assertEquals(HomeEffect.OpenFilePicker("ListId01"), effects.last())
+    }
+
+    @Test
+    fun `rows added from the file picker clear Home and say added`() = runTest {
+        permissions.notificationMissing = true
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.FileList(pixeldrainList)
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/l/ListId01"))
+        vm.onEvent(HomeEvent.Submit)
+        effects.clear()
+
+        vm.onEvent(HomeEvent.ListEnqueued)
+
+        assertEquals(HomeUiState(), vm.state)
+        assertEquals(
+            listOf(HomeEffect.ShowMessage(HomeMessage.Added), HomeEffect.RequestNotificationPermission),
+            effects,
+        )
+    }
+
+    @Test
+    fun `unsupported pixeldrain page shows UNSUPPORTED_URL without calling the repository`() = runTest {
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.Pasted("https://pixeldrain.com/d/abc123"))
+        assertEquals("https://pixeldrain.com/d/abc123", vm.state.input)
+        assertEquals(Platform.PIXELDRAIN, vm.state.platform)
+        assertEquals(
+            HomeResult.Error(ErrorCode.UNSUPPORTED_URL, ErrorActions(showUpdateEngine = false, showRetry = false)),
+            vm.state.result,
+        )
+        assertNull(vm.state.inputError)
+        coVerify(exactly = 0) { mediaRepo.fetch(any()) }
+    }
+
+    @Test
+    fun `pixeldrain link without id is an input error`() = runTest {
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/u/"))
+        vm.onEvent(HomeEvent.Submit)
+        assertEquals(ErrorCode.INVALID_URL, vm.state.inputError)
+    }
+
+    @Test
+    fun `pixeldrain errors never offer an engine update`() = runTest {
+        coEvery { mediaRepo.fetch(any()) } throws FdvException(ErrorCode.UNKNOWN, "pixeldrain bad body")
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/u/AbCd1234"))
+        vm.onEvent(HomeEvent.Submit)
+        assertEquals(
+            HomeResult.Error(ErrorCode.UNKNOWN, ErrorActions(showUpdateEngine = false, showRetry = true)),
+            vm.state.result,
+        )
+        updateState.value = EngineUpdateState.InProgress
+        assertEquals(ErrorActions(showUpdateEngine = false, showRetry = true), (vm.state.result as HomeResult.Error).actions)
+    }
+
+    @Test
+    fun `rate limited and no media errors`() = runTest {
+        coEvery { mediaRepo.fetch(any()) } throws FdvException(ErrorCode.RATE_LIMITED)
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/u/AbCd1234"))
+        vm.onEvent(HomeEvent.Submit)
+        assertEquals(ErrorActions(showUpdateEngine = false, showRetry = true), (vm.state.result as HomeResult.Error).actions)
+
+        coEvery { mediaRepo.fetch(any()) } throws FdvException(ErrorCode.NO_MEDIA_IN_LIST)
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/l/NoMed1a0"))
+        vm.onEvent(HomeEvent.Submit)
+        assertEquals(
+            HomeResult.Error(ErrorCode.NO_MEDIA_IN_LIST, ErrorActions(showUpdateEngine = false, showRetry = false)),
+            vm.state.result,
+        )
     }
 }

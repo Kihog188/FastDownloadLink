@@ -36,7 +36,7 @@ import com.fdv.videodownloader.core.designsystem.theme.FdvSpacing
 import com.fdv.videodownloader.core.designsystem.theme.tabular
 
 /**
- * Small top app bar (design-system.md 5.11): `surface`, never changes color on scroll, no elevation, no actions.
+ * Small top app bar: `surface`, never changes color on scroll, no elevation, no actions.
  * Sub-screens pass [onBack] for the `arrow_back` button. Handles the status bar inset.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,7 +75,7 @@ fun FdvTopBar(
 }
 
 /**
- * Settings-style row (design-system.md 5.13): label + current value + at most one trailing element.
+ * Settings-style row: label + current value + at most one trailing element.
  * No icon, no chevron, no description, no divider. Clickable as a whole when [onClick] is set.
  */
 @Composable
@@ -116,7 +116,7 @@ fun FdvSettingItem(
     }
 }
 
-/** Empty state (design-system.md 5.14): one line, centered, no icon, no button. */
+/** Empty state: one line, centered, no icon, no button. */
 @Composable
 fun FdvEmpty(
     text: String,
@@ -137,7 +137,7 @@ fun FdvEmpty(
     }
 }
 
-/** Permission status row (design-system.md 5.15): text + one text button. No background, icon or border. */
+/** Permission status row: text + one text button. No background, icon or border. */
 @Composable
 fun FdvNoticeRow(
     text: String,
@@ -164,7 +164,7 @@ fun FdvNoticeRow(
 }
 
 /**
- * Download list row (design-system.md 5.4), used by both Downloads tabs. No card, no divider.
+ * Download list row, used by both Downloads tabs. No card, no divider.
  *
  * 80x45 thumbnail, title (max 2 lines), meta (1 line), then [details] (progress, status line, inline button),
  * and a 48dp trailing column whose icon is centered on the thumbnail.
@@ -255,7 +255,7 @@ fun FdvGroupTitle(
 }
 
 /**
- * Selectable sheet row (design-system.md 5.7): 56dp, whole row selectable with Role.RadioButton,
+ * Selectable sheet row: 56dp, whole row selectable with Role.RadioButton,
  * radio first, label `bodyLarge`, optional value on the right in tabular `bodyMedium`.
  */
 @Composable

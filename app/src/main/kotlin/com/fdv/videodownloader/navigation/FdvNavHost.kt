@@ -14,13 +14,15 @@ import com.fdv.videodownloader.feature.downloads.navigation.DownloadsDestination
 import com.fdv.videodownloader.feature.downloads.navigation.DownloadsStartTab
 import com.fdv.videodownloader.feature.downloads.navigation.downloadsScreen
 import com.fdv.videodownloader.feature.home.navigation.HomeDestination
+import com.fdv.videodownloader.feature.home.navigation.finishFilePicker
 import com.fdv.videodownloader.feature.home.navigation.homeScreen
+import com.fdv.videodownloader.feature.home.navigation.navigateToFilePicker
 import com.fdv.videodownloader.feature.settings.navigation.navigateToLicenseDetail
 import com.fdv.videodownloader.feature.settings.navigation.navigateToLicenses
 import com.fdv.videodownloader.feature.settings.navigation.settingsScreens
 import kotlinx.coroutines.flow.Flow
 
-/** Crossfade only, 150ms; no slide, no shared element (design-system.md 4). */
+/** Crossfade only, 150ms; no slide, no shared element. */
 private const val FADE_MILLIS = 150
 
 @Composable
@@ -41,6 +43,9 @@ fun FdvNavHost(
     ) {
         homeScreen(
             onNavigateToDownloads = { navController.navigateToDownloadsFresh() },
+            onOpenFilePicker = navController::navigateToFilePicker,
+            onFilePickerAdded = navController::finishFilePicker,
+            onBack = { navController.popBackStack() },
             messenger = messenger,
         )
         downloadsScreen(

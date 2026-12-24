@@ -44,6 +44,10 @@ data class EngineDownloadRequest(
     val choice: FormatChoice,
     /** Private temp dir for this item; reused on retry so yt-dlp can resume .part files. */
     val outputDir: File,
+    /** Source signals download limits with HTTP 403/429 or a non-media body: map those to RATE_LIMITED. */
+    val rateLimitSignals: Boolean = false,
+    /** [url] is known to be one plain file (file host API), not a page or a stream manifest. */
+    val directFile: Boolean = false,
 )
 
 sealed interface EngineDownloadEvent {

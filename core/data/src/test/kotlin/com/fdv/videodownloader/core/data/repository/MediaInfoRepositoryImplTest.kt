@@ -8,9 +8,16 @@ import com.fdv.videodownloader.core.engine.EngineUpdateResult
 import com.fdv.videodownloader.core.model.EngineState
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
+import com.fdv.videodownloader.core.model.LinkContent
+import com.fdv.videodownloader.core.model.LinkTarget
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.Platform
+import com.fdv.videodownloader.core.network.PixeldrainApi
+import com.fdv.videodownloader.core.network.PixeldrainResponse
+import com.fdv.videodownloader.core.network.dto.PixeldrainFileDto
+import com.fdv.videodownloader.core.network.dto.PixeldrainListDto
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -24,13 +31,14 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** 30 s timeout, waiting for engine init, error mapping and local log. */
+/** 30 s timeout, waiting for engine init, Pixeldrain API, error mapping and local log. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MediaInfoRepositoryImplTest {
 
@@ -58,26 +66,103 @@ class MediaInfoRepositoryImplTest {
         override suspend fun update(): EngineUpdateResult = EngineUpdateResult.UpToDate
     }
 
+    private class FakePixeldrain : PixeldrainApi {
+        var file: suspend (String) -> PixeldrainResponse<PixeldrainFileDto> = { error("not stubbed") }
+        var list: suspend (String) -> PixeldrainResponse<PixeldrainListDto> = { error("not stubbed") }
+        override suspend fun fileInfo(id: String) = file(id)
+        override suspend fun list(id: String) = list.invoke(id)
+    }
+
     private val engine = FakeEngine()
+    private val pixeldrain = FakePixeldrain()
+    private val cache = MediaListCache()
     private val logFile get() = File(tmp.root, "errors.log")
 
     private fun TestScope.repository() = MediaInfoRepositoryImpl(
         engine,
+        pixeldrain,
+        cache,
         ErrorLogStore(logFile, { "1.0.0" }, { "2026.12.10" }, UnconfinedTestDispatcher(testScheduler)),
     )
 
-    private suspend fun MediaInfoRepositoryImpl.fetchError(url: String = "https://youtu.be/abc"): ErrorCode =
+    private suspend fun MediaInfoRepositoryImpl.fetch(url: String): MediaInfo =
+        (fetch(LinkTarget.Engine(url)) as LinkContent.Single).info
+
+    private suspend fun MediaInfoRepositoryImpl.fetchError(target: LinkTarget = LinkTarget.Engine("https://youtu.be/abc")): ErrorCode =
         try {
-            fetch(url)
+            fetch(target)
             fail("expected FdvException")
             error("unreachable")
         } catch (e: FdvException) {
             e.code
         }
 
+    private fun videoDto(id: String, canDownload: Boolean = true) = PixeldrainFileDto(
+        id = id, name = "$id.mp4", size = 1_000, mimeType = "video/mp4", thumbnailHref = "/file/$id/thumbnail",
+        canDownload = canDownload,
+    )
+
     @Test
     fun `returns the engine result`() = runTest {
         assertEquals(info, repository().fetch("https://youtu.be/abc"))
+    }
+
+    @Test
+    fun `pixeldrain file uses the api without waiting for the engine`() = runTest {
+        engine.state.value = EngineState.INITIALIZING
+        pixeldrain.file = { PixeldrainResponse.Success(videoDto(it)) }
+        val content = repository().fetch(LinkTarget.PixeldrainFile("abc"))
+        val single = content as LinkContent.Single
+        assertEquals("abc", single.info.id)
+        assertEquals(Platform.PIXELDRAIN, single.info.platform)
+    }
+
+    @Test
+    fun `pixeldrain list is cached for the picker, single results are not`() = runTest {
+        pixeldrain.list = { PixeldrainResponse.Success(PixeldrainListDto(id = it, title = "L", files = listOf(videoDto("a"), videoDto("b")))) }
+        val repo = repository()
+        val content = repo.fetch(LinkTarget.PixeldrainList("L1")) as LinkContent.FileList
+        assertEquals(content.list, repo.cachedList("L1"))
+        assertNull(repo.cachedList("other"))
+
+        pixeldrain.list = { PixeldrainResponse.Success(PixeldrainListDto(id = it, files = listOf(videoDto("a")))) }
+        assertTrue(repo.fetch(LinkTarget.PixeldrainList("L2")) is LinkContent.Single)
+        assertNull(repo.cachedList("L2"))
+        assertEquals(content.list, repo.cachedList("L1"))
+    }
+
+    @Test
+    fun `pixeldrain 404 is PRIVATE_OR_REMOVED and logged with the platform`() = runTest {
+        pixeldrain.file = { PixeldrainResponse.Failure(404, "not_found", null) }
+        assertEquals(ErrorCode.PRIVATE_OR_REMOVED, repository().fetchError(LinkTarget.PixeldrainFile("abc")))
+        val log = logFile.readText()
+        assertTrue(log.contains("\"platform\":\"PIXELDRAIN\""))
+        assertTrue(log.contains("http=404"))
+    }
+
+    @Test
+    fun `pixeldrain limited file is RATE_LIMITED`() = runTest {
+        pixeldrain.file = { PixeldrainResponse.Success(videoDto(it, canDownload = false)) }
+        assertEquals(ErrorCode.RATE_LIMITED, repository().fetchError(LinkTarget.PixeldrainFile("abc")))
+    }
+
+    @Test
+    fun `pixeldrain transport error is NETWORK`() = runTest {
+        pixeldrain.file = { throw IOException("reset") }
+        assertEquals(ErrorCode.NETWORK, repository().fetchError(LinkTarget.PixeldrainFile("abc")))
+    }
+
+    @Test
+    fun `pixeldrain call hanging more than 30 seconds gives TIMEOUT`() = runTest {
+        pixeldrain.list = { CompletableDeferred<PixeldrainResponse<PixeldrainListDto>>().await() }
+        val repo = repository()
+        val call = async { runCatching { repo.fetch(LinkTarget.PixeldrainList("L")) } }
+        advanceTimeBy(29_999)
+        runCurrent()
+        assertFalse(call.isCompleted)
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(ErrorCode.TIMEOUT, (call.await().exceptionOrNull() as FdvException).code)
     }
 
     @Test

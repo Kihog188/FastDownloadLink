@@ -21,7 +21,9 @@ import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
 import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.FormatOptions
+import com.fdv.videodownloader.core.model.LinkContent
 import com.fdv.videodownloader.core.model.MediaInfo
+import com.fdv.videodownloader.core.model.Platform
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -44,6 +46,7 @@ import kotlinx.coroutines.launch
  *
  * After a download is
  * added successfully the input and the preview are cleared and Home returns to Idle; "Added" is still shown.
+ * The same happens when the file picker of a list reports added rows ([HomeEvent.ListEnqueued]).
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -65,7 +68,11 @@ class HomeViewModel @Inject constructor(
     /** Error actions depend on the shared engine update state (any screen may be updating). */
     val uiState: StateFlow<HomeUiState> = combine(state, engineRepository.updateState) { s, update ->
         val result = s.result
-        if (result is HomeResult.Error) s.copy(result = result.copy(actions = actionsFor(result.code, update))) else s
+        if (result is HomeResult.Error) {
+            s.copy(result = result.copy(actions = actionsFor(result.code, update, s.platform)))
+        } else {
+            s
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), state.value)
 
     private val _effects = Channel<HomeEffect>(Channel.BUFFERED)
@@ -73,8 +80,11 @@ class HomeViewModel @Inject constructor(
 
     private var fetchJob: Job? = null
     private var link: LinkParseResult.Valid? = null
-    private var media: MediaInfo? = null
+    private var content: LinkContent? = null
     private var options: FormatOptions? = null
+
+    /** The single media item of the current preview; null for a list preview. */
+    private val media: MediaInfo? get() = (content as? LinkContent.Single)?.info
 
     /** Choice waiting for the storage permission result or the "Download again" confirmation. */
     private var pendingChoice: FormatChoice? = null
@@ -117,6 +127,8 @@ class HomeViewModel @Inject constructor(
             }
             is HomeEvent.StoragePermissionResult -> onStoragePermissionResult(event.granted)
             is HomeEvent.NotificationPermissionResult -> Unit // Downloads re-reads the permission on resume.
+            // Rows added from the file picker: same ending as adding a single download.
+            HomeEvent.ListEnqueued -> viewModelScope.launch { onEnqueued() }
         }
     }
 
@@ -134,7 +146,7 @@ class HomeViewModel @Inject constructor(
         if (current == null || text.trim() != current.sourceUrl) {
             fetchJob?.cancel()
             link = null
-            media = null
+            content = null
             options = null
             pendingChoice = null
             state.update {
@@ -182,6 +194,22 @@ class HomeViewModel @Inject constructor(
                 if (replaceInput) setInput(parsed.sourceUrl)
                 showInputError(ErrorCode.PLAYLIST_NOT_SUPPORTED)
             }
+            is LinkParseResult.Unsupported -> {
+                // Known host, unsupported page: shown in the result area and never sent to the engine.
+                if (replaceInput) setInput(parsed.sourceUrl)
+                fetchJob?.cancel()
+                link = null
+                content = null
+                options = null
+                state.update {
+                    it.copy(
+                        inputError = null,
+                        platform = parsed.platform,
+                        result = errorResult(ErrorCode.UNSUPPORTED_URL, parsed.platform),
+                        formatSheet = null,
+                    )
+                }
+            }
             LinkParseResult.Invalid, LinkParseResult.NoUrlFound -> showInputError(ErrorCode.INVALID_URL)
         }
     }
@@ -189,7 +217,7 @@ class HomeViewModel @Inject constructor(
     private fun showInputError(code: ErrorCode) {
         fetchJob?.cancel()
         link = null
-        media = null
+        content = null
         state.update { it.copy(inputError = code, platform = null, result = HomeResult.Idle, formatSheet = null) }
     }
 
@@ -201,7 +229,7 @@ class HomeViewModel @Inject constructor(
     private fun clear() {
         fetchJob?.cancel()
         link = null
-        media = null
+        content = null
         options = null
         pendingChoice = null
         savedStateHandle[KEY_INPUT] = ""
@@ -215,31 +243,56 @@ class HomeViewModel @Inject constructor(
     private fun fetch(valid: LinkParseResult.Valid) {
         fetchJob?.cancel()
         link = valid
-        media = null
+        content = null
         options = null
         state.update {
             it.copy(inputError = null, platform = valid.platform, result = HomeResult.Loading, formatSheet = null)
         }
         fetchJob = viewModelScope.launch {
             val result = try {
-                val info = mediaInfoRepository.fetch(valid.normalizedUrl)
-                media = info
-                HomeResult.Preview(MediaPreview(info.title, info.uploader, info.thumbnailUrl, info.durationSeconds))
+                val fetched = mediaInfoRepository.fetch(valid.target)
+                content = fetched
+                fetched.toResult()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FdvException) {
-                errorResult(e.code)
+                errorResult(e.code, valid.platform)
             } catch (e: Exception) {
-                errorResult(ErrorCode.UNKNOWN)
+                errorResult(ErrorCode.UNKNOWN, valid.platform)
             }
             state.update { it.copy(result = result) }
         }
     }
 
-    /** Actions are recomputed in [uiState] from the shared update state; this is a placeholder. */
-    private fun errorResult(code: ErrorCode) = HomeResult.Error(code, actionsFor(code, EngineUpdateState.Idle))
+    private fun LinkContent.toResult(): HomeResult = when (this) {
+        is LinkContent.Single -> HomeResult.Preview(
+            MediaPreview(
+                title = info.title,
+                uploader = info.uploader,
+                thumbnailUrl = info.thumbnailUrl,
+                durationSeconds = info.durationSeconds,
+                sizeBytes = info.fileSizeBytes,
+            ),
+        )
+        is LinkContent.FileList -> HomeResult.ListPreview(
+            ListPreviewUi(
+                title = list.title,
+                thumbnailUrl = list.thumbnailUrl,
+                fileCount = list.items.size,
+                totalBytes = list.totalBytes,
+            ),
+        )
+    }
 
-    private fun actionsFor(code: ErrorCode, update: EngineUpdateState): ErrorActions {
+    /** Actions are recomputed in [uiState] from the shared update state; this is a placeholder. */
+    private fun errorResult(code: ErrorCode, platform: Platform?) =
+        HomeResult.Error(code, actionsFor(code, EngineUpdateState.Idle, platform))
+
+    private fun actionsFor(code: ErrorCode, update: EngineUpdateState, platform: Platform?): ErrorActions {
+        // Pixeldrain metadata comes from its API, not the engine: updating the engine cannot help.
+        if (platform == Platform.PIXELDRAIN) {
+            return ErrorActions(showUpdateEngine = false, showRetry = code.retryable, updatingEngine = false)
+        }
         val justUpdated = update is EngineUpdateState.Updated || update == EngineUpdateState.UpToDate
         return if (code.suggestsEngineUpdate && justUpdated) {
             // After an update (or "already latest") only "Retry" remains.
@@ -270,6 +323,11 @@ class HomeViewModel @Inject constructor(
     // --- Format sheet and enqueue --------------------------------------------------------------
 
     private fun openSheet() {
+        val current = content
+        if (current is LinkContent.FileList) {
+            sendEffect(HomeEffect.OpenFilePicker(current.list.id))
+            return
+        }
         val info = media ?: return
         viewModelScope.launch {
             val last = preferencesRepository.preferences.first().lastChoice

@@ -35,11 +35,13 @@ data class ActiveItemUi(
     val platform: Platform,
     val thumbnailUrl: String?,
     val choice: FormatChoice,
-    /** Never COMPLETED. */
+    /** Never COMPLETED. May be CONVERTING. */
     val status: DownloadStatus,
-    /** 0f..1f when DOWNLOADING; null otherwise / unknown. PROCESSING = indeterminate bar. */
+    /** 0f..1f when DOWNLOADING or CONVERTING and known; null = indeterminate. PROCESSING is always indeterminate. */
     val progress: Float?,
+    /** DOWNLOADING only. */
     val bytesPerSecond: Long?,
+    /** DOWNLOADING only. */
     val etaSeconds: Long?,
     /** Set when status == FAILED. */
     val errorCode: ErrorCode?,
@@ -95,7 +97,7 @@ sealed interface DownloadsEvent {
     data object ScreenResumed : DownloadsEvent
     data class SelectTab(val tab: DownloadsTab) : DownloadsEvent
     data object FocusConsumed : DownloadsEvent
-    /** Trailing `close` on a QUEUED / DOWNLOADING / PROCESSING row. No confirmation. */
+    /** Trailing `close` on a QUEUED / DOWNLOADING / PROCESSING / CONVERTING row. No confirmation. */
     data class Cancel(val id: Long) : DownloadsEvent
     /** Trailing `close` on a FAILED / CANCELED / INTERRUPTED row. No confirmation. */
     data class Remove(val id: Long) : DownloadsEvent

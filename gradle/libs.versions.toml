@@ -30,6 +30,7 @@ kotlinxSerialization = "1.8.1"
 
 # Other
 coil = "3.2.0" # verify
+okhttp = "4.12.0" # same version coil-network-okhttp 3.2.0 resolves
 youtubedl = "0.18.1" # checked on Maven Central 2026-12-23: 0.18.0 adds 16 KB page support, 0.18.1 bundles QuickJS
 
 # Test
@@ -82,6 +83,9 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 # Images
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
+
+# Network (core:network only)
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 
 # Download engine. Only core:engine may depend on these.
 youtubedl-library = { group = "io.github.junkfood02.youtubedl-android", name = "library", version.ref = "youtubedl" }

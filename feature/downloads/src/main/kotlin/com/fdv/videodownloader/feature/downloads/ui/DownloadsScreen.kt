@@ -357,6 +357,8 @@ private fun active(
 private val sampleActive = listOf(
     active(1, "Hướng dẫn trồng rau thủy canh trên ban công", DownloadStatus.DOWNLOADING, progress = 0.62f),
     active(2, "Dạo phố cổ buổi sáng", DownloadStatus.PROCESSING, Platform.TIKTOK, FormatChoice.Video(1080)),
+    active(9, "02.01 Sample clip (D)", DownloadStatus.CONVERTING, Platform.PIXELDRAIN, FormatChoice.Original, progress = 0.45f),
+    active(15, "02.02 Sample clip (E)", DownloadStatus.CONVERTING, Platform.PIXELDRAIN, FormatChoice.Original),
     active(3, "Bài giảng nhập môn xác suất – Buổi 3", DownloadStatus.QUEUED, choice = FormatChoice.Audio(AudioContainer.MP3)),
     active(
         4, "Toàn cảnh trận mưa đá chiều qua", DownloadStatus.FAILED, Platform.FACEBOOK,
@@ -367,6 +369,11 @@ private val sampleActive = listOf(
         errorCode = ErrorCode.EXTRACTOR_ERROR, inlineAction = InlineAction.UPDATING_ENGINE,
     ),
     active(6, "Lễ hội đèn lồng", DownloadStatus.CANCELED, inlineAction = InlineAction.DOWNLOAD_AGAIN),
+    active(
+        7, "01.01 Sample clip (A)", DownloadStatus.FAILED, Platform.PIXELDRAIN, FormatChoice.Original,
+        errorCode = ErrorCode.RATE_LIMITED, inlineAction = InlineAction.RETRY,
+    ),
+    active(8, "01.02 Sample clip (B)", DownloadStatus.QUEUED, Platform.PIXELDRAIN, FormatChoice.Original),
 )
 
 private val sampleCompleted = listOf(
@@ -375,6 +382,7 @@ private val sampleCompleted = listOf(
         listOf(
             CompletedItemUi(10, "Dạo phố cổ buổi sáng cuối tuần", Platform.TIKTOK, null, FormatChoice.Video(1080), 24_600_000, false),
             CompletedItemUi(11, "Cách pha cà phê phin tại nhà cho người mới bắt đầu", Platform.YOUTUBE, null, FormatChoice.Video(1080), 142_000_000, false),
+            CompletedItemUi(14, "01.03 Sample clip (C)", Platform.PIXELDRAIN, null, FormatChoice.Original, 97_400_000, false),
         ),
     ),
     CompletedGroup(

@@ -28,7 +28,7 @@ import com.fdv.videodownloader.core.designsystem.theme.FdvSize
 import com.fdv.videodownloader.core.designsystem.theme.FdvSpacing
 
 /**
- * Link input (design-system.md 5.2): `surfaceContainer` background, 12dp corners, no border or underline in any
+ * Link input: `surfaceContainer` background, 12dp corners, no border or underline in any
  * state, no floating label. Trailing: "Paste" text button when empty, `close` icon button otherwise.
  * The support line under the field always keeps its height so the layout does not jump.
  *

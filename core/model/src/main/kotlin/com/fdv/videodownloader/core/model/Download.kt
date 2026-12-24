@@ -4,13 +4,16 @@ enum class DownloadStatus {
     QUEUED,
     DOWNLOADING,
     PROCESSING,
+
+    /** Re-encoding a file the device cannot decode in hardware. Determinate progress when the duration is known. */
+    CONVERTING,
     COMPLETED,
     FAILED,
     CANCELED,
     INTERRUPTED,
     ;
 
-    val isRunning: Boolean get() = this == DOWNLOADING || this == PROCESSING
+    val isRunning: Boolean get() = this == DOWNLOADING || this == PROCESSING || this == CONVERTING
     val isPending: Boolean get() = this == QUEUED || isRunning
     val canRetry: Boolean get() = this == FAILED || this == CANCELED || this == INTERRUPTED
 }

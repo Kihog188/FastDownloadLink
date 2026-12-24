@@ -2,6 +2,7 @@ package com.fdv.videodownloader.core.engine.dto
 
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
+import com.fdv.videodownloader.core.model.MediaExtensions
 import com.fdv.videodownloader.core.model.MediaFormat
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.Platform
@@ -26,6 +27,8 @@ data class YtDlpInfoJson(
     @SerialName("duration") val duration: Double? = null,
     @SerialName("live_status") val liveStatus: String? = null,
     @SerialName("is_live") val isLive: Boolean? = null,
+    /** true for a plain file URL handled by the Generic extractor. */
+    @SerialName("direct") val direct: Boolean? = null,
     @SerialName("formats") val formats: List<YtDlpFormatJson>? = null,
     // Single-format extractors may put the format fields at the top level instead of `formats`.
     @SerialName("format_id") val formatId: String? = null,
@@ -37,6 +40,8 @@ data class YtDlpInfoJson(
     @SerialName("tbr") val tbr: Double? = null,
     @SerialName("filesize") val filesize: Double? = null,
     @SerialName("filesize_approx") val filesizeApprox: Double? = null,
+    @SerialName("video_ext") val videoExt: String? = null,
+    @SerialName("audio_ext") val audioExt: String? = null,
 )
 
 @Serializable
@@ -54,6 +59,8 @@ data class YtDlpFormatJson(
     @SerialName("filesize_approx") val filesizeApprox: Double? = null,
     @SerialName("protocol") val protocol: String? = null,
     @SerialName("format_note") val formatNote: String? = null,
+    @SerialName("video_ext") val videoExt: String? = null,
+    @SerialName("audio_ext") val audioExt: String? = null,
 )
 
 object YtDlpInfoParser {
@@ -109,8 +116,12 @@ fun YtDlpInfoJson.toMediaInfo(requestedUrl: String): MediaInfo {
                 tbr = tbr,
                 filesize = filesize,
                 filesizeApprox = filesizeApprox,
+                videoExt = videoExt,
+                audioExt = audioExt,
             ),
         )
+    val mediaFormats = formatList.mapNotNull { it.toMediaFormat() }
+    val directFile = direct == true
     return MediaInfo(
         id = mediaId,
         extractorKey = extractorKey ?: "Generic",
@@ -120,36 +131,47 @@ fun YtDlpInfoJson.toMediaInfo(requestedUrl: String): MediaInfo {
         uploader = (uploader ?: channel)?.takeIf { it.isNotBlank() },
         thumbnailUrl = thumbnail?.takeIf { it.isNotBlank() },
         durationSeconds = duration?.takeIf { it > 0 }?.let { Math.round(it) },
-        formats = formatList.mapNotNull { it.toMediaFormat() },
+        formats = mediaFormats,
+        directFile = directFile,
+        fileSizeBytes = if (directFile) mediaFormats.singleOrNull()?.fileSizeBytes else null,
     )
 }
 
 /**
- * - `vcodec`/`acodec` "none" -> null (no such stream). Missing codec info with a known size means
- *   "unknown codec": kept as "unknown" so the format still counts as having video / audio.
- * - [MediaFormat.height] is the **short side** (yt-dlp's `res`), so a vertical 1080x1920 clip is "1080p",
- *   matching `-S res:H` in YtDlpArgs.
- * - Storyboards (mhtml / images) are dropped.
+ * Classifies one format. Rules are checked in order; the first match wins:
+ * 1. `vcodec == "none"`: audio only (codec, or "unknown" when missing; `acodec == "none"` too means no stream).
+ * 2. `vcodec` set: video with that codec; audio = `acodec` (missing or "none" -> no audio).
+ * 3. width/height known: video "unknown"; audio = `acodec`, or "unknown" when missing.
+ * 4. `video_ext` set and not "none": as 3. `audio_ext: "none"` is ignored here because yt-dlp reports it for
+ *    plain MP4 files it did not probe; such files normally carry sound.
+ * 5. no codec info and a common video extension: video + audio "unknown".
+ * 6. `video_ext` missing/"none" with audio evidence (`audio_ext` not "none", or an audio codec), or no codec
+ *    info and a common audio extension: audio only.
+ * 7. anything else is dropped.
+ *
+ * [MediaFormat.height] is the **short side** (yt-dlp's `res`), so a vertical 1080x1920 clip is "1080p",
+ * matching `-S res:H` in YtDlpArgs. Storyboards (mhtml / images) are dropped.
  */
 internal fun YtDlpFormatJson.toMediaFormat(): MediaFormat? {
     val id = formatId ?: return null
-    if (ext == "mhtml" || formatNote?.contains("storyboard", ignoreCase = true) == true) return null
+    val extension = ext?.lowercase().orEmpty()
+    if (extension == "mhtml" || formatNote?.contains("storyboard", ignoreCase = true) == true) return null
     val hasDimensions = height != null || width != null
-    val video = when {
-        vcodec == "none" -> null
-        vcodec != null -> vcodec
-        hasDimensions -> "unknown"
-        else -> null
+    val noCodec = vcodec == null && acodec == null
+    val audioCodec = acodec?.takeIf { it != NONE }
+    val hasVideoExt = videoExt != null && videoExt != NONE
+    val streams: Pair<String?, String?> = when {
+        vcodec == NONE -> null to (if (acodec == NONE) null else acodec ?: UNKNOWN)
+        vcodec != null -> vcodec to audioCodec
+        hasDimensions -> UNKNOWN to (if (acodec == NONE) null else acodec ?: UNKNOWN)
+        hasVideoExt -> UNKNOWN to (if (acodec == NONE) null else acodec ?: UNKNOWN)
+        noCodec && extension in MediaExtensions.VIDEO -> UNKNOWN to UNKNOWN
+        acodec == NONE -> null to null
+        (audioExt != null && audioExt != NONE) || audioCodec != null -> null to (audioCodec ?: UNKNOWN)
+        noCodec && extension in MediaExtensions.AUDIO -> null to UNKNOWN
+        else -> null to null
     }
-    val audio = when {
-        acodec == "none" -> null
-        acodec != null -> acodec
-        // Unknown codecs on both sides usually means a progressive (muxed) stream.
-        vcodec == null && hasDimensions -> "unknown"
-        // Audio-only format without codec info (e.g. some HLS audio renditions).
-        vcodec == "none" -> "unknown"
-        else -> null
-    }
+    val (video, audio) = streams
     if (video == null && audio == null) return null
     val shortSide = listOfNotNull(width, height).filter { it > 0 }.minOrNull()
     return MediaFormat(
@@ -162,6 +184,9 @@ internal fun YtDlpFormatJson.toMediaFormat(): MediaFormat? {
         bitrateKbps = tbr ?: abr,
     )
 }
+
+private const val NONE = "none"
+private const val UNKNOWN = "unknown"
 
 /** Platform from yt-dlp's extractor key ("Youtube", "TikTok", "VMTiktok", "Twitter", "Instagram", "Facebook", "FacebookReel"…). */
 internal fun platformForExtractor(extractorKey: String?): Platform {

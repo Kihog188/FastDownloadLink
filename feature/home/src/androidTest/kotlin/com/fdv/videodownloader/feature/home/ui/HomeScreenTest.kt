@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.fdv.videodownloader.core.common.ui.Formatters
 import com.fdv.videodownloader.core.designsystem.theme.FdvTheme
 import com.fdv.videodownloader.core.model.AudioContainer
 import com.fdv.videodownloader.core.model.ErrorCode
@@ -298,6 +299,79 @@ class HomeScreenTest {
         compose.onNodeWithTag(HomeTestTags.formatOption(FormatChoice.Video(1080))).assertDoesNotExist()
         compose.onNodeWithTag(HomeTestTags.formatOption(FormatChoice.Audio(AudioContainer.M4A))).assertIsDisplayed()
         compose.onNodeWithTag(HomeTestTags.formatOption(FormatChoice.Audio(AudioContainer.MP3))).assertIsDisplayed()
+    }
+
+    // --- Direct files and Pixeldrain ----------------------------------------------------------------
+
+    private val locale get() = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.locales[0]
+
+    @Test
+    fun formatSheet_originalVideo_showsOriginalWithSizeAndAudioRows() {
+        val original = FormatSheetState(
+            videoOptions = listOf(FormatOption(FormatChoice.Original, 163_000_000)),
+            audioOptions = listOf(
+                FormatOption(FormatChoice.Audio(AudioContainer.M4A), null),
+                FormatOption(FormatChoice.Audio(AudioContainer.MP3), null),
+            ),
+            selected = FormatChoice.Original,
+        )
+        show(HomeUiState(input = link, result = HomeResult.Preview(media), formatSheet = original))
+        compose.onNodeWithText(str(R.string.home_format_group_video)).assertIsDisplayed()
+        compose.onNodeWithTag(HomeTestTags.formatOption(FormatChoice.Original))
+            .assertIsSelected()
+            .assertTextContains(str(CommonR.string.quality_original))
+            .assertTextContains(Formatters.formatBytes(163_000_000, locale))
+        // Direct files have no audio size: label only.
+        compose.onNodeWithTag(HomeTestTags.formatOption(FormatChoice.Audio(AudioContainer.M4A))).assertTextEquals("M4A")
+    }
+
+    @Test
+    fun formatSheet_originalAudio_hidesVideoGroup() {
+        val audioOnly = FormatSheetState(
+            videoOptions = emptyList(),
+            audioOptions = listOf(FormatOption(FormatChoice.Original, 8_200_000)),
+            selected = FormatChoice.Original,
+        )
+        show(HomeUiState(input = link, result = HomeResult.Preview(media), formatSheet = audioOnly))
+        compose.onNodeWithText(str(R.string.home_format_group_video)).assertDoesNotExist()
+        compose.onNodeWithText(str(R.string.home_format_group_audio)).assertIsDisplayed()
+        compose.onNodeWithTag(HomeTestTags.formatOption(FormatChoice.Original)).assertIsSelected()
+    }
+
+    @Test
+    fun pixeldrainFile_metaIsSizeOnly() {
+        show(
+            HomeUiState(
+                input = "https://pixeldrain.com/u/AbCd1234",
+                platform = Platform.PIXELDRAIN,
+                result = HomeResult.Preview(
+                    MediaPreview("01.01 Sample clip (A)", null, null, null, sizeBytes = 163_000_000),
+                ),
+            ),
+        )
+        compose.onNodeWithTag(HomeTestTags.SUPPORT_LINE).assertTextEquals(str(CommonR.string.platform_pixeldrain))
+        compose.onNodeWithTag(HomeTestTags.PREVIEW_META).assertTextEquals(Formatters.formatBytes(163_000_000, locale))
+    }
+
+    @Test
+    fun listPreview_showsCountAndTotal_andDownloadEmitsOpenFormatSheet() {
+        show(
+            HomeUiState(
+                input = "https://pixeldrain.com/l/ListId01",
+                platform = Platform.PIXELDRAIN,
+                result = HomeResult.ListPreview(
+                    ListPreviewUi(title = "Trailer 2024", thumbnailUrl = null, fileCount = 116, totalBytes = 8_400_000_000),
+                ),
+            ),
+        )
+        val count = InstrumentationRegistry.getInstrumentation().targetContext.resources
+            .getQuantityString(R.plurals.home_list_file_count, 116, 116)
+        compose.onNodeWithTag(HomeTestTags.LIST_PREVIEW).assertIsDisplayed()
+        compose.onNodeWithTag(HomeTestTags.PREVIEW_TITLE).assertTextEquals("Trailer 2024")
+        compose.onNodeWithTag(HomeTestTags.PREVIEW_META)
+            .assertTextEquals("$count · ${Formatters.formatBytes(8_400_000_000, locale)}")
+        compose.onNodeWithTag(HomeTestTags.DOWNLOAD_BUTTON).performClick()
+        assertEquals(HomeEvent.OpenFormatSheet, events.single())
     }
 
     // --- Already downloaded dialog -----------------------------------------------------------------

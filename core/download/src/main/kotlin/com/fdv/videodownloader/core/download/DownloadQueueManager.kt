@@ -17,6 +17,7 @@ import com.fdv.videodownloader.core.model.DownloadItem
 import com.fdv.videodownloader.core.model.DownloadProgress
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
+import com.fdv.videodownloader.core.model.Platform
 import java.io.File
 import java.io.IOException
 import java.time.Clock
@@ -51,7 +52,7 @@ data class RunningDownload(
     val id: Long,
     val title: String,
     val progress: DownloadProgress?,
-    /** Merging / converting / saving: indeterminate bar. */
+    /** Merging / probing / saving: indeterminate bar. A conversion sets false and reports its own fraction. */
     val processing: Boolean,
 )
 
@@ -63,9 +64,17 @@ data class RunningDownload(
  * - FIFO by row id, at most N = `maxConcurrentDownloads` (default 2) jobs; woken through a conflated channel
  *   on enqueue, job end, service start.
  * - Jobs run in the application scope; the foreground service only keeps the process alive.
- * - Cancelling a job cancels the engine flow, which destroys the yt-dlp process. The canceller decides the
- *   final status (CANCELED by the user, INTERRUPTED on the Android 15 FGS timeout).
+ * - Cancelling a job cancels the engine flow, which destroys the yt-dlp process (or the conversion flow, which
+ *   kills ffmpeg). The canceller decides the final status (CANCELED by the user, INTERRUPTED on the Android 15
+ *   FGS timeout).
+ * - A finished download is moved to the item's `done/` dir before anything else; a retry with a file there skips
+ *   the engine and goes straight to the conversion check and the save.
+ * - A video the device cannot decode in hardware is converted inside the same job ([ConversionStep]), so it keeps
+ *   its slot while CONVERTING.
  * - Does not start new downloads while EngineLock is held by an engine update.
+ * - A Pixeldrain row FAILED with RATE_LIMITED holds back the other queued Pixeldrain rows (filtered by the
+ *   store, so the rule survives process death). Rows of other platforms keep running. Only the first failure of
+ *   such a limit posts a "failed" notification.
  */
 @Singleton
 class DownloadQueueManager @Inject constructor(
@@ -73,6 +82,7 @@ class DownloadQueueManager @Inject constructor(
     private val engine: DownloadEngine,
     private val saver: MediaStoreSaver,
     private val tempFiles: TempFileStore,
+    private val conversionStep: ConversionStep,
     private val errorLog: ErrorLogStore,
     private val preferences: UserPreferencesRepository,
     private val engineLock: EngineLock,
@@ -86,6 +96,9 @@ class DownloadQueueManager @Inject constructor(
     private val reconciled = CompletableDeferred<Unit>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val mutex = Mutex()
+
+    /** Serializes "is a rate limit already reported?" with the markFailed that creates the barrier. */
+    private val rateLimitMutex = Mutex()
 
     /** Guarded by [mutex]. */
     private val jobs = mutableMapOf<Long, Job>()
@@ -103,8 +116,8 @@ class DownloadQueueManager @Inject constructor(
         .map { running -> running.mapNotNull { (id, r) -> r.progress?.let { id to it } }.toMap() }
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
-    /** True when nothing runs and nothing waits: the service may stop. */
-    val idle: Flow<Boolean> = combine(_running, store.observePendingCount()) { running, pending ->
+    /** True when nothing runs and nothing runnable waits (held-back rows do not count): the service may stop. */
+    val idle: Flow<Boolean> = combine(_running, store.observeRunnablePendingCount()) { running, pending ->
         running.isEmpty() && pending == 0
     }.distinctUntilChanged()
 
@@ -136,7 +149,7 @@ class DownloadQueueManager @Inject constructor(
     override fun resumeIfQueued() {
         scope.launch {
             reconciled.await()
-            if (store.hasQueued()) start()
+            if (store.hasRunnableQueued()) start()
         }
     }
 
@@ -144,7 +157,7 @@ class DownloadQueueManager @Inject constructor(
      * Synchronous re-check before the service stops: [idle] may deliver a stale `true` after a new
      * download was added. Enqueue inserts the QUEUED row before starting the service, so it is visible here.
      */
-    suspend fun isIdleNow(): Boolean = mutex.withLock { jobs.isEmpty() } && !store.hasQueued()
+    suspend fun isIdleNow(): Boolean = mutex.withLock { jobs.isEmpty() } && !store.hasRunnableQueued()
 
     /** DownloadService.onStartCommand. */
     fun onServiceStarted() {
@@ -223,26 +236,17 @@ class DownloadQueueManager @Inject constructor(
                 // Android 8-9: permission may have been revoked after the item was added.
                 throw FdvException(ErrorCode.STORAGE_PERMISSION_DENIED, "WRITE_EXTERNAL_STORAGE missing")
             }
-            var output: File? = null
-            var lastPersist = clock.millis()
-            val request = EngineDownloadRequest("dl-$id", task.normalizedUrl, item.choice, tempFiles.dirFor(id))
-            engine.download(request).collect { event ->
-                when (event) {
-                    is EngineDownloadEvent.Progress -> {
-                        updateRunning(id) { it.copy(progress = event.progress) }
-                        val now = clock.millis()
-                        if (now - lastPersist >= PERSIST_INTERVAL_MS) {
-                            lastPersist = now
-                            store.updateBytes(id, event.progress.downloadedBytes, event.progress.totalBytes)
-                        }
-                    }
-                    EngineDownloadEvent.Processing -> enterProcessing(id)
-                    is EngineDownloadEvent.Finished -> output = event.file
-                }
-            }
-            val file = output ?: throw FdvException(ErrorCode.UNKNOWN, "engine completed without a file")
-            enterProcessing(id) // copying to MediaStore is shown as "Processing"
-            val saved = saver.save(file, item.title, item.choice)
+            val finished = tempFiles.finishedFile(id) ?: download(task)
+            // Read before prepare(): the file may be replaced by the converted MP4 there.
+            val nameExt = finished.extension
+            enterProcessing(id) // the playability probe and the copy to MediaStore show as "Processing"
+            val toSave = conversionStep.prepare(
+                item = item,
+                finished = finished,
+                onConverting = { enterConverting(id) },
+                onProgress = { fraction -> updateRunning(id) { it.withConversionProgress(fraction) } },
+            )
+            val saved = saver.save(toSave, item.title, item.choice, nameExt)
             // The file is already in the gallery: finish the bookkeeping even if a cancel arrives now, otherwise
             // the row would become CANCELED and the saved file would be orphaned.
             withContext(NonCancellable) {
@@ -266,6 +270,56 @@ class DownloadQueueManager @Inject constructor(
         }
     }
 
+    /** Runs the engine and moves its output to `done/`. */
+    private suspend fun download(task: QueuedDownload): File {
+        val item = task.item
+        val id = item.id
+        var output: File? = null
+        var lastPersist = clock.millis()
+        val request = EngineDownloadRequest(
+            processId = "dl-$id",
+            url = task.normalizedUrl,
+            choice = item.choice,
+            outputDir = tempFiles.dirFor(id),
+            rateLimitSignals = item.platform == Platform.PIXELDRAIN,
+            // Pixeldrain rows always point at /api/file/<id>, a plain file.
+            directFile = item.platform == Platform.PIXELDRAIN,
+        )
+        engine.download(request).collect { event ->
+            when (event) {
+                is EngineDownloadEvent.Progress -> {
+                    updateRunning(id) { it.copy(progress = event.progress) }
+                    val now = clock.millis()
+                    if (now - lastPersist >= PERSIST_INTERVAL_MS) {
+                        lastPersist = now
+                        store.updateBytes(id, event.progress.downloadedBytes, event.progress.totalBytes)
+                    }
+                }
+                EngineDownloadEvent.Processing -> enterProcessing(id)
+                is EngineDownloadEvent.Finished -> output = event.file
+            }
+        }
+        val file = output ?: throw FdvException(ErrorCode.UNKNOWN, "engine completed without a file")
+        return tempFiles.keepFinished(id, file)
+    }
+
+    /** CONVERTING: determinate bar from the conversion (unknown until the first report); byte counters kept. */
+    private suspend fun enterConverting(id: Long) {
+        store.markConverting(id)
+        updateRunning(id) { it.withConversionProgress(null) }
+    }
+
+    private fun RunningDownload.withConversionProgress(fraction: Float?): RunningDownload = copy(
+        processing = false,
+        progress = DownloadProgress(
+            fraction = fraction,
+            bytesPerSecond = null,
+            etaSeconds = null,
+            downloadedBytes = progress?.downloadedBytes,
+            totalBytes = progress?.totalBytes,
+        ),
+    )
+
     private suspend fun enterProcessing(id: Long) {
         store.markProcessing(id)
         updateRunning(id) { r ->
@@ -287,6 +341,20 @@ class DownloadQueueManager @Inject constructor(
     }
 
     private suspend fun fail(item: DownloadItem, code: ErrorCode, detail: String?) {
+        if (code == ErrorCode.RATE_LIMITED && item.platform == Platform.PIXELDRAIN) {
+            // Check and markFailed run as one step: two Pixeldrain rows limited at the same moment must not both
+            // see "no barrier yet" and post two notifications. Read before markFailed, because once this row is
+            // FAILED it is a barrier itself.
+            val (marked, alreadyReported) = rateLimitMutex.withLock {
+                val reported = store.hasRateLimitBarrier(excludingId = item.id)
+                store.markFailed(item.id, code, detail) to reported
+            }
+            if (marked) {
+                errorLog.append(code, detail, item.platform)
+                if (!alreadyReported) notifier.notifyFailed(item, code)
+            }
+            return
+        }
         // Temp files are kept so "Retry" resumes from .part.
         if (store.markFailed(item.id, code, detail)) {
             errorLog.append(code, detail, item.platform)

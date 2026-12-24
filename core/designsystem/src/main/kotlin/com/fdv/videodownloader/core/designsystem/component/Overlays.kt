@@ -24,7 +24,7 @@ import com.fdv.videodownloader.core.designsystem.theme.FdvSize
 import com.fdv.videodownloader.core.designsystem.theme.FdvSpacing
 
 /**
- * Dialog (design-system.md 5.6): `surfaceContainerHigh`, 28dp corners, no icon, flat. Prefer no title when the
+ * Dialog: `surfaceContainerHigh`, 28dp corners, no icon, flat. Prefer no title when the
  * content is a single sentence. Buttons are text buttons on the right; the confirm button is rightmost and stays
  * `primary` even for delete.
  */
@@ -67,7 +67,7 @@ fun FdvDialogText(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Modal bottom sheet (design-system.md 5.7): `surfaceContainerLow`, 28dp top corners, 32% scrim, default drag
+ * Modal bottom sheet: `surfaceContainerLow`, 28dp top corners, 32% scrim, default drag
  * handle, height follows content. Always opened fully expanded. Default content insets keep the content above
  * the gesture area.
  */
@@ -89,7 +89,7 @@ fun FdvSheet(
 }
 
 /**
- * Snackbar (design-system.md 5.8): `inverseSurface`, 8dp corners, 16dp side margins, one optional action in
+ * Snackbar: `inverseSurface`, 8dp corners, 16dp side margins, one optional action in
  * `inversePrimary`, no icon, no dismiss button.
  */
 @Composable
@@ -123,7 +123,7 @@ fun FdvSnackbar(
 }
 
 /**
- * Dropdown menu (design-system.md 5.9): `surfaceContainer`, 8dp corners, 2dp shadow (the only shadow in the app),
+ * Dropdown menu: `surfaceContainer`, 8dp corners, 2dp shadow (the only shadow in the app),
  * min width 168dp. Items have no icon and no divider.
  */
 @Composable

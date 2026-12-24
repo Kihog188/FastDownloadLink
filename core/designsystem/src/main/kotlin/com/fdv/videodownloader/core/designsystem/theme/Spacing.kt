@@ -21,6 +21,7 @@ object FdvSize {
     val settingRowHeight = 56.dp
     val settingRowWithValueHeight = 72.dp
     val noticeRowHeight = 56.dp
+    val checkRowHeight = 56.dp
     val sheetGroupTitleHeight = 40.dp
     val menuItemHeight = 48.dp
     val menuMinWidth = 168.dp
@@ -34,7 +35,7 @@ object FdvSize {
     val menuShadow = 2.dp
 }
 
-/** Shared alphas (design-system.md 1.3, 5.4). */
+/** Shared alphas. */
 object FdvAlpha {
     const val disabled = 0.38f
     const val skeletonLow = 0.5f

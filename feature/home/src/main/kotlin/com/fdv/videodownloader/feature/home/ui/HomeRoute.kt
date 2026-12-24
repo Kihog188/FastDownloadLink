@@ -6,35 +6,52 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fdv.videodownloader.core.common.ui.messageRes
 import com.fdv.videodownloader.core.designsystem.util.CollectEffects
 import com.fdv.videodownloader.core.designsystem.util.FdvMessenger
 import com.fdv.videodownloader.core.designsystem.util.openContent
 import com.fdv.videodownloader.feature.home.R
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
-/** Wires [HomeViewModel] to [HomeScreen]: state, one-off effects, runtime permissions, snackbars. */
+/**
+ * Wires [HomeViewModel] to [HomeScreen]: state, one-off effects, runtime permissions, snackbars.
+ *
+ * [listEnqueued]: one emission per "rows added" result of the file picker, read from Home's back-stack entry.
+ */
 @Composable
 fun HomeRoute(
     onNavigateToDownloads: () -> Unit,
+    onOpenFilePicker: (listId: String) -> Unit,
     messenger: FdvMessenger,
     modifier: Modifier = Modifier,
+    listEnqueued: Flow<Unit> = emptyFlow(),
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val navigateToDownloads by rememberUpdatedState(onNavigateToDownloads)
+    val openFilePicker by rememberUpdatedState(onOpenFilePicker)
 
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.onEvent(HomeEvent.StoragePermissionResult(granted))
     }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.onEvent(HomeEvent.NotificationPermissionResult(granted))
+    }
+
+    LaunchedEffect(listEnqueued, viewModel) {
+        listEnqueued.collect { viewModel.onEvent(HomeEvent.ListEnqueued) }
     }
 
     CollectEffects(viewModel.effects) { effect ->
@@ -52,6 +69,11 @@ fun HomeRoute(
             is HomeEffect.OpenFile ->
                 if (!context.openContent(effect.contentUri, effect.mimeType)) {
                     messenger.showHomeMessage(context, HomeMessage.NoAppToOpen) {}
+                }
+            // A second tap during the enter transition must not stack another picker.
+            is HomeEffect.OpenFilePicker ->
+                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    openFilePicker(effect.listId)
                 }
         }
     }

@@ -67,8 +67,9 @@ class EnqueueDownloadUseCase @Inject constructor(
             preferencesRepository.setLastChoice(choice)
             val id = downloadRepository.enqueue(
                 info = info,
-                sourceUrl = link.sourceUrl,
-                normalizedUrl = link.normalizedUrl,
+                // File hosts store their canonical page and hand a direct file URL to the engine.
+                sourceUrl = info.canonicalUrl ?: link.sourceUrl,
+                normalizedUrl = info.engineUrl ?: link.normalizedUrl,
                 choice = choice,
                 initialError = initialError,
             )

@@ -7,6 +7,19 @@
     <string name="home_cd_clear_link">Clear link</string>
     <string name="home_action_download">Download</string>
     <string name="home_status_updating">Updating…</string>
+    <string name="home_cd_back">Back</string>
+
+    <!-- List preview meta: "116 files · 8.4 GB" -->
+    <plurals name="home_list_file_count">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+
+    <!-- File picker of a list -->
+    <string name="home_picker_select_all">Select all</string>
+    <string name="home_picker_selected_count" translatable="false">%1$d/%2$d</string>
+    <string name="home_picker_cd_selected_count">Select all, %1$d of %2$d</string>
+    <string name="home_picker_downloaded">Downloaded</string>
 
     <!-- Format sheet -->
     <string name="home_format_group_video">Video</string>

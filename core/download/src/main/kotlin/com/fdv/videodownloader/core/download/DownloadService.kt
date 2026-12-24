@@ -118,7 +118,7 @@ class DownloadService : Service() {
             }
         }
         // Stop when nothing runs and nothing waits.
-        // R2: re-check synchronously and only stop for the start request seen before the check.
+        // `idle` may be stale: re-check synchronously and only stop for the start request seen before the check.
         serviceScope.launch {
             manager.idle.filter { it }.collect {
                 val startId = lastStartId

@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
@@ -45,6 +46,7 @@ import com.fdv.videodownloader.core.designsystem.theme.FdvSpacing
 import com.fdv.videodownloader.core.designsystem.theme.tabular
 import com.fdv.videodownloader.core.designsystem.util.FdvPreviewSurface
 import com.fdv.videodownloader.core.designsystem.util.FdvPreviews
+import com.fdv.videodownloader.core.designsystem.util.currentLocale
 import com.fdv.videodownloader.core.designsystem.util.readClipboardText
 import com.fdv.videodownloader.core.model.AudioContainer
 import com.fdv.videodownloader.core.model.ErrorCode
@@ -115,6 +117,11 @@ fun HomeScreen(
                     media = result.media,
                     onDownload = { onEvent(HomeEvent.OpenFormatSheet) },
                 )
+                // Same event: the ViewModel opens the file picker instead of the format sheet.
+                is HomeResult.ListPreview -> ListPreviewContent(
+                    list = result.list,
+                    onDownload = { onEvent(HomeEvent.OpenFormatSheet) },
+                )
                 is HomeResult.Error -> ErrorContent(
                     code = result.code,
                     actions = result.actions,
@@ -182,17 +189,61 @@ private fun PreviewContent(
     media: MediaPreview,
     onDownload: () -> Unit,
 ) {
+    val locale = currentLocale()
+    // Each part only when present: platform pages show uploader · duration, Pixeldrain files only the size.
+    val meta = listOfNotNull(
+        media.uploader?.takeIf { it.isNotBlank() },
+        media.durationSeconds?.let(Formatters::formatDuration),
+        media.sizeBytes?.let { Formatters.formatBytes(it, locale) },
+    ).joinToString(META_SEPARATOR)
+    PreviewBlock(
+        thumbnailUrl = media.thumbnailUrl,
+        title = media.title,
+        meta = meta,
+        onDownload = onDownload,
+        modifier = Modifier.testTag(HomeTestTags.PREVIEW),
+    )
+}
+
+@Composable
+private fun ListPreviewContent(
+    list: ListPreviewUi,
+    onDownload: () -> Unit,
+) {
+    val locale = currentLocale()
+    val meta = listOf(
+        pluralStringResource(R.plurals.home_list_file_count, list.fileCount, list.fileCount),
+        Formatters.formatBytes(list.totalBytes, locale),
+    ).joinToString(META_SEPARATOR)
+    PreviewBlock(
+        thumbnailUrl = list.thumbnailUrl,
+        title = list.title,
+        meta = meta,
+        onDownload = onDownload,
+        modifier = Modifier.testTag(HomeTestTags.LIST_PREVIEW),
+    )
+}
+
+/** Thumbnail 16:9, title (max 2 lines), optional meta line, primary "Download". */
+@Composable
+private fun PreviewBlock(
+    thumbnailUrl: String?,
+    title: String,
+    meta: String,
+    onDownload: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier = Modifier.testTag(HomeTestTags.PREVIEW)) {
+    Column(modifier = modifier) {
         FdvThumbnail(
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(THUMBNAIL_RATIO),
         ) {
-            if (media.thumbnailUrl != null) {
+            if (thumbnailUrl != null) {
                 AsyncImage(
-                    model = media.thumbnailUrl,
+                    model = thumbnailUrl,
                     contentDescription = null, // the title right below says what it is
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
@@ -201,17 +252,13 @@ private fun PreviewContent(
         }
         Spacer(Modifier.height(FdvSpacing.space4))
         Text(
-            text = media.title,
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             color = colors.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag(HomeTestTags.PREVIEW_TITLE),
         )
-        val meta = listOfNotNull(
-            media.uploader?.takeIf { it.isNotBlank() },
-            media.durationSeconds?.let(Formatters::formatDuration),
-        ).joinToString(META_SEPARATOR)
         if (meta.isNotEmpty()) {
             Spacer(Modifier.height(FdvSpacing.space1))
             Text(
@@ -254,7 +301,7 @@ private fun ErrorContent(
             }
             actions.showRetry || actions.showUpdateEngine -> {
                 Spacer(Modifier.height(FdvSpacing.space1))
-                // Shift left so the first button's label lines up with the message (design-system.md 5.1).
+                // Shift left so the first button's label lines up with the message.
                 Row(
                     modifier = Modifier.offset(x = -FdvSpacing.space3),
                     horizontalArrangement = Arrangement.spacedBy(FdvSpacing.space2),
@@ -306,9 +353,10 @@ private fun UpdatingRow(modifier: Modifier = Modifier) {
 
 internal const val META_SEPARATOR = " · "
 
-/** "1080p", "M4A", "MP3". */
+/** "1080p", "M4A", "MP3", "Original". */
 @Composable
 internal fun FormatChoice.label(): String = when (this) {
+    FormatChoice.Original -> stringResource(CommonR.string.quality_original)
     is FormatChoice.Video -> stringResource(R.string.home_quality_video, height)
     is FormatChoice.Audio -> when (container) {
         AudioContainer.M4A -> stringResource(R.string.home_format_m4a)
@@ -325,6 +373,7 @@ object HomeTestTags {
     const val SUPPORT_LINE = "home_support_line"
     const val SKELETON = "home_skeleton"
     const val PREVIEW = "home_preview"
+    const val LIST_PREVIEW = "home_list_preview"
     const val PREVIEW_TITLE = "home_preview_title"
     const val PREVIEW_META = "home_preview_meta"
     const val DOWNLOAD_BUTTON = "home_download"
@@ -341,8 +390,9 @@ object HomeTestTags {
     const val DIALOG_OPEN = "home_dialog_open"
     const val DIALOG_DOWNLOAD_AGAIN = "home_dialog_download_again"
 
-    /** e.g. "format_option_video_1080", "format_option_audio_mp3". */
+    /** e.g. "format_option_video_1080", "format_option_audio_mp3", "format_option_original". */
     fun formatOption(choice: FormatChoice): String = FORMAT_OPTION_PREFIX + when (choice) {
+        FormatChoice.Original -> "original"
         is FormatChoice.Video -> "video_${choice.height}"
         is FormatChoice.Audio -> "audio_${choice.container.name.lowercase()}"
     }
@@ -355,6 +405,21 @@ private val sampleMedia = MediaPreview(
     uploader = "Nhật ký nấu ăn",
     thumbnailUrl = null,
     durationSeconds = 768,
+)
+
+private val samplePixeldrainFile = MediaPreview(
+    title = "01.01 Sample clip (A)",
+    uploader = null,
+    thumbnailUrl = null,
+    durationSeconds = null,
+    sizeBytes = 163_000_000,
+)
+
+private val sampleList = ListPreviewUi(
+    title = "Sample list 2024",
+    thumbnailUrl = null,
+    fileCount = 116,
+    totalBytes = 8_400_000_000,
 )
 
 internal val sampleSheet = FormatSheetState(
@@ -453,6 +518,63 @@ private fun HomeAlreadyDownloadedPreview() = FdvPreviewSurface {
             platform = Platform.YOUTUBE,
             result = HomeResult.Preview(sampleMedia),
             dialog = HomeDialog.AlreadyDownloaded(itemId = 1),
+        ),
+        onEvent = {},
+    )
+}
+
+@FdvPreviews
+@Composable
+private fun HomePixeldrainFilePreview() = FdvPreviewSurface {
+    HomeScreen(
+        uiState = HomeUiState(
+            input = "https://pixeldrain.com/u/AbCd1234",
+            platform = Platform.PIXELDRAIN,
+            result = HomeResult.Preview(samplePixeldrainFile),
+        ),
+        onEvent = {},
+    )
+}
+
+@FdvPreviews
+@Composable
+private fun HomeListPreview() = FdvPreviewSurface {
+    HomeScreen(
+        uiState = HomeUiState(
+            input = "https://pixeldrain.com/l/ListId01",
+            platform = Platform.PIXELDRAIN,
+            result = HomeResult.ListPreview(sampleList),
+        ),
+        onEvent = {},
+    )
+}
+
+@FdvPreviews
+@Composable
+private fun HomeDirectFilePreview() = FdvPreviewSurface {
+    HomeScreen(
+        uiState = HomeUiState(
+            input = "https://example.com/media/clip_0412.mp4",
+            platform = Platform.OTHER,
+            result = HomeResult.Preview(
+                MediaPreview(title = "clip_0412", uploader = null, thumbnailUrl = null, durationSeconds = null),
+            ),
+        ),
+        onEvent = {},
+    )
+}
+
+@FdvPreviews
+@Composable
+private fun HomeRateLimitedPreview() = FdvPreviewSurface {
+    HomeScreen(
+        uiState = HomeUiState(
+            input = "https://pixeldrain.com/u/AbCd1234",
+            platform = Platform.PIXELDRAIN,
+            result = HomeResult.Error(
+                code = ErrorCode.RATE_LIMITED,
+                actions = ErrorActions(showUpdateEngine = false, showRetry = true),
+            ),
         ),
         onEvent = {},
     )

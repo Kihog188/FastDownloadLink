@@ -29,7 +29,11 @@ sealed interface HomeResult {
     /** Skeleton; also shown while the engine is still initializing. No "Download" button. */
     data object Loading : HomeResult
 
+    /** One media item: platform page, direct file or one Pixeldrain file. */
     data class Preview(val media: MediaPreview) : HomeResult
+
+    /** Pixeldrain list with >= 2 downloadable files. "Download" opens the file picker. */
+    data class ListPreview(val list: ListPreviewUi) : HomeResult
 
     /** Fetch failure shown in the result area in `onSurface` color. */
     data class Error(
@@ -53,13 +57,24 @@ data class MediaPreview(
     val thumbnailUrl: String?,
     /** null = hide the duration. UI formats m:ss / h:mm:ss. */
     val durationSeconds: Long?,
+    /** Known size of the whole file (Pixeldrain). Meta line = uploader · duration · size, each part only when present. */
+    val sizeBytes: Long? = null,
+)
+
+@Immutable
+data class ListPreviewUi(
+    val title: String,
+    /** First file's thumbnail; null = placeholder. */
+    val thumbnailUrl: String?,
+    val fileCount: Int,
+    val totalBytes: Long,
 )
 
 @Immutable
 data class FormatSheetState(
-    /** Descending, <= 1080p. Label = "<height>p". */
+    /** Either "<height>p" rows descending (<= 1080p), or exactly one Original row, or empty (hide the group header). */
     val videoOptions: List<FormatOption>,
-    /** Always M4A then MP3. */
+    /** M4A then MP3, or exactly one Original row. */
     val audioOptions: List<FormatOption>,
     val selected: FormatChoice,
     /** "Not enough storage" line above the button; sheet stays open. Cleared when selection changes. */
@@ -81,7 +96,7 @@ sealed interface HomeEvent {
     data object ClearInput : HomeEvent
     data object Retry : HomeEvent
     data object UpdateEngine : HomeEvent
-    /** Primary button "Download" under the preview. */
+    /** Primary button "Download" under any preview. For a list preview this opens the file picker instead of the sheet. */
     data object OpenFormatSheet : HomeEvent
     data class SelectFormat(val choice: FormatChoice) : HomeEvent
     /** Primary button "Download" inside the sheet. */
@@ -92,6 +107,8 @@ sealed interface HomeEvent {
     data object DismissDialog : HomeEvent
     data class StoragePermissionResult(val granted: Boolean) : HomeEvent
     data class NotificationPermissionResult(val granted: Boolean) : HomeEvent
+    /** The file picker added rows to the queue and closed; forwarded from Home's back-stack entry. */
+    data object ListEnqueued : HomeEvent
 }
 
 sealed interface HomeEffect {
@@ -103,6 +120,8 @@ sealed interface HomeEffect {
     /** Snackbar "View": Downloads, tab Active. */
     data object NavigateToDownloads : HomeEffect
     data class OpenFile(val contentUri: String, val mimeType: String) : HomeEffect
+    /** "Download" under a list preview. */
+    data class OpenFilePicker(val listId: String) : HomeEffect
 }
 
 sealed interface HomeMessage {

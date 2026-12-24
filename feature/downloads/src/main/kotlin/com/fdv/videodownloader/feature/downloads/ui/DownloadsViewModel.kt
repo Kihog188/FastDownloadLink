@@ -226,7 +226,8 @@ class DownloadsViewModel @Inject constructor(
     // --- Mapping -------------------------------------------------------------------------------
 
     private fun ActiveDownload.toUi(update: EngineUpdateState, storageMissing: Boolean): ActiveItemUi {
-        val running = item.status == DownloadStatus.DOWNLOADING
+        val downloading = item.status == DownloadStatus.DOWNLOADING
+        val determinate = downloading || item.status == DownloadStatus.CONVERTING
         return ActiveItemUi(
             id = item.id,
             title = item.title,
@@ -234,9 +235,9 @@ class DownloadsViewModel @Inject constructor(
             thumbnailUrl = item.thumbnailUrl,
             choice = item.choice,
             status = item.status,
-            progress = if (running) progress?.fraction else null,
-            bytesPerSecond = if (running) progress?.bytesPerSecond else null,
-            etaSeconds = if (running) progress?.etaSeconds else null,
+            progress = if (determinate) progress?.fraction else null,
+            bytesPerSecond = if (downloading) progress?.bytesPerSecond else null,
+            etaSeconds = if (downloading) progress?.etaSeconds else null,
             errorCode = if (item.status == DownloadStatus.FAILED) item.errorCode ?: ErrorCode.UNKNOWN else null,
             inlineAction = inlineAction(item, update, storageMissing),
         )
@@ -275,7 +276,12 @@ class DownloadsViewModel @Inject constructor(
          */
         internal fun inlineAction(item: DownloadItem, update: EngineUpdateState, storageMissing: Boolean): InlineAction? =
             when (item.status) {
-                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.PROCESSING, DownloadStatus.COMPLETED -> null
+                DownloadStatus.QUEUED,
+                DownloadStatus.DOWNLOADING,
+                DownloadStatus.PROCESSING,
+                DownloadStatus.CONVERTING,
+                DownloadStatus.COMPLETED,
+                -> null
                 DownloadStatus.INTERRUPTED -> InlineAction.RETRY
                 DownloadStatus.CANCELED -> InlineAction.DOWNLOAD_AGAIN
                 DownloadStatus.FAILED -> when (item.errorCode) {

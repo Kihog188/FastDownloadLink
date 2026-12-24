@@ -1,6 +1,6 @@
 package com.fdv.videodownloader.core.model
 
-/** Metadata of a single media item as returned by the download engine. */
+/** Metadata of a single media item, from the download engine or a file host API. */
 data class MediaInfo(
     val id: String,
     val extractorKey: String,
@@ -11,6 +11,14 @@ data class MediaInfo(
     val thumbnailUrl: String?,
     val durationSeconds: Long?,
     val formats: List<MediaFormat>,
+    /** Plain file URL (engine reports `direct: true`) or a file-host item. */
+    val directFile: Boolean = false,
+    /** Size of the whole file when the source reports it. */
+    val fileSizeBytes: Long? = null,
+    /** Stored as the source URL ("Copy link", "Download again") instead of the pasted link. */
+    val canonicalUrl: String? = null,
+    /** Handed to the engine instead of the normalized link. */
+    val engineUrl: String? = null,
 )
 
 data class MediaFormat(

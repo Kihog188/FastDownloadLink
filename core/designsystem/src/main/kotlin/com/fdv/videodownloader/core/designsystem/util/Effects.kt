@@ -25,7 +25,7 @@ fun <T> CollectEffects(effects: Flow<T>, onEffect: suspend (T) -> Unit) {
 }
 
 /**
- * Shows a short one-line snackbar in the app-level host (design-system.md 4, 5.8). The host owns the coroutine,
+ * Shows a short one-line snackbar in the app-level host. The host owns the coroutine,
  * so the snackbar survives navigation and never blocks effect collection.
  */
 fun interface FdvMessenger {

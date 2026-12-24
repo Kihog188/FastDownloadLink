@@ -12,12 +12,12 @@ import com.fdv.videodownloader.core.model.Platform
 internal inline fun <reified T : Enum<T>> String?.toEnumOrNull(): T? =
     this?.let { name -> enumValues<T>().firstOrNull { it.name == name } }
 
-internal fun DownloadItemEntity.choice(): FormatChoice =
-    if (choiceType == DownloadItemEntity.CHOICE_AUDIO) {
-        FormatChoice.Audio(audioContainer.toEnumOrNull<AudioContainer>() ?: AudioContainer.M4A)
-    } else {
-        FormatChoice.Video(videoHeight ?: FormatChoice.MAX_VIDEO_HEIGHT)
-    }
+/** Rows written by 1.0.0 only contain VIDEO / AUDIO; anything unknown reads as video, as before. */
+internal fun DownloadItemEntity.choice(): FormatChoice = when (choiceType) {
+    DownloadItemEntity.CHOICE_AUDIO -> FormatChoice.Audio(audioContainer.toEnumOrNull<AudioContainer>() ?: AudioContainer.M4A)
+    DownloadItemEntity.CHOICE_ORIGINAL -> FormatChoice.Original
+    else -> FormatChoice.Video(videoHeight ?: FormatChoice.MAX_VIDEO_HEIGHT)
+}
 
 fun DownloadItemEntity.asModel(): DownloadItem = DownloadItem(
     id = id,
@@ -50,6 +50,7 @@ internal data class ChoiceColumns(val type: String, val height: Int?, val audio:
 internal fun FormatChoice.columns(): ChoiceColumns = when (this) {
     is FormatChoice.Video -> ChoiceColumns(DownloadItemEntity.CHOICE_VIDEO, height, null)
     is FormatChoice.Audio -> ChoiceColumns(DownloadItemEntity.CHOICE_AUDIO, null, container.name)
+    FormatChoice.Original -> ChoiceColumns(DownloadItemEntity.CHOICE_ORIGINAL, null, null)
 }
 
 internal fun newEntity(
@@ -77,7 +78,8 @@ internal fun newEntity(
         audioContainer = c.audio,
         status = if (initialError == null) DownloadStatus.QUEUED.name else DownloadStatus.FAILED.name,
         downloadedBytes = null,
-        totalBytes = null,
+        // The whole file is downloaded as is, so a known source size is the final size.
+        totalBytes = if (choice == FormatChoice.Original) info.fileSizeBytes else null,
         contentUri = null,
         fileName = null,
         mimeType = null,
