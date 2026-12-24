@@ -2,6 +2,15 @@
 
 [English](#english) | [Tiếng Việt](#tiếng-việt)
 
+<p>
+  <img src="screenshots/home.png" width="200" alt="Home: link preview">
+  <img src="screenshots/quality.png" width="200" alt="Quality picker">
+  <img src="screenshots/downloading.png" width="200" alt="Downloads: in progress">
+  <img src="screenshots/downloaded-dark.png" width="200" alt="Downloads: completed, dark theme">
+</p>
+
+<sub>Sample video: <i>Big Buck Bunny</i> © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
+
 ## English
 
 FastDownloadLink is an Android app that saves public videos and audio to your device. Share a link from another app or paste it, pick a quality, download. No ads, no data collection.
