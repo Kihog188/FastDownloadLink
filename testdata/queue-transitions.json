@@ -1,0 +1,9 @@
+[
+  {"name": "from QUEUED", "input": "QUEUED", "expected": ["DOWNLOADING", "CANCELED"]},
+  {"name": "from DOWNLOADING", "input": "DOWNLOADING", "expected": ["PROCESSING", "COMPLETED", "FAILED", "CANCELED", "INTERRUPTED"]},
+  {"name": "from PROCESSING", "input": "PROCESSING", "expected": ["PROCESSING", "COMPLETED", "FAILED", "CANCELED", "INTERRUPTED"]},
+  {"name": "from COMPLETED", "input": "COMPLETED", "expected": ["QUEUED"]},
+  {"name": "from FAILED", "input": "FAILED", "expected": ["QUEUED"]},
+  {"name": "from CANCELED", "input": "CANCELED", "expected": ["QUEUED"]},
+  {"name": "from INTERRUPTED", "input": "INTERRUPTED", "expected": ["QUEUED"]}
+]

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>FastDownloadLink</AssemblyName>
+    <RootNamespace>FastDownloadLink.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\FastDownloadLink.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FastDownloadLink.Core\FastDownloadLink.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FastDownloadLink.Tests" />
+    <EmbeddedResource Include="Assets\Licenses\*.txt" LogicalName="FastDownloadLink.Licenses.%(Filename).txt" />
+  </ItemGroup>
+
+</Project>

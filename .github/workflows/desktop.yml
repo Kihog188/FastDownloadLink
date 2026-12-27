@@ -1,0 +1,193 @@
+name: Desktop
+
+# Path filters do not apply to tags, so every desktop-v* tag runs.
+on:
+  push:
+    branches: [main]
+    tags: ["desktop-v*"]
+    paths:
+      - "desktop/**"
+      - "testdata/**"
+      - "core/engine/src/test/resources/**"
+      - "core/data/src/test/resources/**"
+      - "LICENSE"
+      - "THIRD_PARTY_NOTICES.md"
+      - ".github/workflows/desktop.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "testdata/**"
+      - "core/engine/src/test/resources/**"
+      - "core/data/src/test/resources/**"
+      - "LICENSE"
+      - "THIRD_PARTY_NOTICES.md"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe
+  INNO_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
+  INNO_VIETNAMESE_URL: https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_4/Files/Languages/Unofficial/Vietnamese.isl
+  INNO_VIETNAMESE_SHA256: 826bc509b612d96ccfec89b81956640a3b56b547d194404e5ff95ae1a85babf0
+
+jobs:
+  build:
+    name: Tests + installer
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Read version
+        run: |
+          $version = dotnet msbuild desktop/src/FastDownloadLink.App/FastDownloadLink.App.csproj -getProperty:Version
+          if ($LASTEXITCODE -ne 0 -or -not $version) { throw 'No version in the project' }
+          Write-Host "version=$version"
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Check tag matches version
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: |
+          if ($env:GITHUB_REF_NAME -cne "desktop-v$env:APP_VERSION") {
+            throw "Tag $env:GITHUB_REF_NAME does not match version $env:APP_VERSION"
+          }
+
+      - name: Build
+        run: dotnet build desktop/FastDownloadLink.sln -c Release
+
+      - name: Unit tests
+        run: dotnet test desktop/FastDownloadLink.sln -c Release --no-build --logger "trx;LogFileName=desktop.trx"
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: desktop-test-reports
+          path: "desktop/tests/**/TestResults/"
+          retention-days: 7
+
+      - name: Collect program files and zip
+        run: |
+          $files = New-Item -ItemType Directory -Force dist/FastDownloadLink
+          $out = 'desktop/src/FastDownloadLink.App/bin/Release/net48'
+          Get-ChildItem $out -File | Where-Object Extension -in '.exe', '.dll', '.config' | Copy-Item -Destination $files
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md -Destination $files
+          $zip = "dist/FastDownloadLink-$env:APP_VERSION-windows-x64.zip"
+          Compress-Archive -Path dist/FastDownloadLink -DestinationPath $zip
+
+      # An exact list: a file that is missing or new has to be looked at, above all for its license. The helper programs
+      # the app downloads must never be part of a package.
+      - name: Check package contents
+        run: |
+          $expected = 'FastDownloadLink.Core.dll', 'FastDownloadLink.exe', 'FastDownloadLink.exe.config', 'LICENSE', 'Newtonsoft.Json.dll', 'THIRD_PARTY_NOTICES.md'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path "dist/FastDownloadLink-$env:APP_VERSION-windows-x64.zip").Path)
+          $zipped = $archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') -replace '^FastDownloadLink/', '' }
+          $archive.Dispose()
+          $staged = Get-ChildItem dist/FastDownloadLink -Force -Recurse | ForEach-Object Name
+          foreach ($package in @(@{ Name = 'installer files'; Files = $staged }, @{ Name = 'zip'; Files = $zipped })) {
+            Write-Host "$($package.Name): $($package.Files -join ', ')"
+            if (Compare-Object $expected $package.Files) { throw "Unexpected content in the $($package.Name)" }
+          }
+
+      - name: Set up Inno Setup
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          $vietnamese = Join-Path $env:RUNNER_TEMP 'Vietnamese.isl'
+          Invoke-WebRequest $env:INNO_URL -OutFile $setup
+          Invoke-WebRequest $env:INNO_VIETNAMESE_URL -OutFile $vietnamese
+          foreach ($check in @(@($setup, $env:INNO_SHA256), @($vietnamese, $env:INNO_VIETNAMESE_SHA256))) {
+            $actual = (Get-FileHash $check[0] -Algorithm SHA256).Hash
+            if ($actual -ne $check[1]) { throw "Wrong SHA-256 for $($check[0]): $actual" }
+          }
+          $inno = Join-Path $env:RUNNER_TEMP 'inno'
+          $process = Start-Process $setup -ArgumentList '/PORTABLE=1', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$inno" -PassThru -Wait
+          if ($process.ExitCode -ne 0 -or -not (Test-Path (Join-Path $inno 'ISCC.exe'))) { throw 'Inno Setup was not installed' }
+          "ISCC=$(Join-Path $inno 'ISCC.exe')" >> $env:GITHUB_ENV
+          "VIETNAMESE_ISL=$vietnamese" >> $env:GITHUB_ENV
+
+      - name: Build installer
+        run: |
+          $source = (Resolve-Path dist/FastDownloadLink).Path
+          & $env:ISCC "/DAppVersion=$env:APP_VERSION" "/DSourceDir=$source" "/DVietnameseIsl=$env:VIETNAMESE_ISL" desktop/installer/FastDownloadLink.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with $LASTEXITCODE" }
+          Copy-Item "desktop/installer/Output/FastDownloadLink-$env:APP_VERSION-windows-x64-setup.exe" dist/
+
+      - name: Test installer
+        run: ./desktop/installer/Test-Installer.ps1 -Setup "dist/FastDownloadLink-$env:APP_VERSION-windows-x64-setup.exe"
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v5
+        with:
+          name: desktop-packages
+          path: |
+            dist/*.exe
+            dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: desktop-packages
+          path: dist
+
+      - name: Checksums and release notes
+        run: |
+          APP_VERSION="${GITHUB_REF_NAME#desktop-v}"
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          (cd dist && sha256sum *.exe *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          awk -v v="$APP_VERSION" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' desktop/CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::desktop/CHANGELOG.md has no section for $APP_VERSION"
+            exit 1
+          fi
+          {
+            echo ""
+            echo "Source code of this release: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${GITHUB_REF_NAME}"
+            echo ""
+            echo "SHA-256:"
+            echo '```'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+          } >> release-notes.md
+
+      # The Android release keeps the "Latest" label of the repository.
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: FastDownloadLink for Windows ${{ env.APP_VERSION }}
+          body_path: release-notes.md
+          make_latest: "false"
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.exe
+            dist/*.zip
+            dist/SHA256SUMS.txt
