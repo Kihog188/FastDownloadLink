@@ -247,6 +247,32 @@ class FfmpegVideoConverterTest {
     }
 
     @Test
+    fun `cancelling a busy collector is not reported as an ffmpeg failure`() = runBlocking {
+        val process = FakeProcess(progressOutput(1.0, end = false), hang = true)
+        tools.ffmpeg = { process }
+        val firstProgress = CountDownLatch(1)
+        var failure: Throwable? = null
+
+        val job = launch(Dispatchers.IO) {
+            try {
+                converter().convert(plan(source()), File(tmp.root, "o.mp4")).collect {
+                    firstProgress.countDown()
+                    // Still busy when ffmpeg has been killed and its exit code has been read.
+                    process.waitFor(2, TimeUnit.SECONDS)
+                    Thread.sleep(300)
+                }
+            } catch (e: ConversionFailedException) {
+                failure = e
+            }
+        }
+        assertTrue(firstProgress.await(5, TimeUnit.SECONDS))
+        withTimeout(5_000) { job.cancel(); job.join() }
+
+        assertTrue(process.destroyed)
+        assertEquals(null, failure)
+    }
+
+    @Test
     fun `a silent ffmpeg is killed as stalled`() = runBlocking {
         val process = FakeProcess("", hang = true)
         tools.ffmpeg = { process }

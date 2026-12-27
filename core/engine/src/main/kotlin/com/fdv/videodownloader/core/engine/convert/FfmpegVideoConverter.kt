@@ -17,6 +17,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
@@ -207,8 +208,11 @@ class FfmpegVideoConverter @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ConversionFailedException) {
+                // Cancelling kills ffmpeg, and its exit code must not replace the cancellation.
+                this@callbackFlow.ensureActive()
                 close(e)
             } catch (e: Exception) {
+                this@callbackFlow.ensureActive()
                 close(ConversionFailedException(null, tail.toList(), "${e.javaClass.simpleName}: ${e.message}", e))
             } finally {
                 watchdog.cancel()

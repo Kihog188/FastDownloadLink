@@ -52,6 +52,14 @@ class BuildFormatOptionsUseCaseTest {
     }
 
     @Test
+    fun `size comes from the direct stream when an HLS variant of higher bitrate has none`() {
+        val hls = video("311", 720, size = null).copy(bitrateKbps = 3_800.0)
+        val direct = video("298", 720, size = 500).copy(bitrateKbps = 2_000.0)
+        val options = build(info(listOf(hls, direct, audio("140", "m4a", "mp4a.40.2", 50, 129.0))), null)
+        assertEquals(550L, options.video.single().estimatedBytes)
+    }
+
+    @Test
     fun `video heights are capped at 1080, distinct and descending`() {
         val options = build(info(youtubeLike), lastChoice = null)
         assertEquals(

@@ -102,6 +102,8 @@ class BuildFormatOptionsUseCase @Inject constructor() {
         val best = atHeight.maxWithOrNull(
             compareBy<MediaFormat> { it.isH264() }
                 .thenBy { it.hasAudio }
+                // Same order as yt-dlp: a stream of known size wins over an HLS variant without one.
+                .thenBy { it.fileSizeBytes != null }
                 .thenBy { it.bitrateKbps ?: 0.0 }
                 .thenBy { it.fileSizeBytes ?: 0L },
         ) ?: return null
