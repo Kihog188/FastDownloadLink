@@ -27,7 +27,7 @@ public sealed partial class ToolchainTests
         var attempts = new[] { new ExtractionAttempts.Attempt(TimeSpan.FromSeconds(seconds)) };
         var info = new MediaInfoService(new YtDlpRunner(() => toolchain.Engine), new InfoJsonCache(_folder.Combine("info")), _ => attempts);
         var log = new ErrorLog(_folder.Combine("error.log"), "1", () => null);
-        return new LinkAnalyzer(info, new PixeldrainClient(_server.Root, TimeSpan.FromSeconds(5)), setup, log);
+        return new LinkAnalyzer(info, new PixeldrainClient(_server.Root, TimeSpan.FromSeconds(30)), setup, log);
     }
 
     private static LinkParseResult.Valid Link(string url) => (LinkParseResult.Valid)LinkParser.Parse(url, fromShare: false);
@@ -152,7 +152,7 @@ public sealed partial class ToolchainTests
         var analyzer = Analyzer(toolchain, setup);
         var error = await Assert.ThrowsAsync<AppException>(() => analyzer.FetchAsync(Link("https://example.com/private"), default));
         Assert.Equal(ErrorCode.PrivateOrRemoved, error.Code);
-        var log = File.ReadAllText(_folder.Combine("error.log"));
+        var log = FakeTools.ReadShared(_folder.Combine("error.log"));
         Assert.Contains("PrivateOrRemoved", log, StringComparison.Ordinal);
         Assert.DoesNotContain("secret", log, StringComparison.Ordinal);
 

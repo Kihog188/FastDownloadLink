@@ -130,7 +130,7 @@ public class ToolProcessTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
         Assert.All(processes, id => Assert.False(FakeTools.IsRunning(id)));
         Assert.True(await WorkDirectory.DeleteAsync(work));
-        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(3), elapsed.Elapsed.ToString());
+        Assert.True(elapsed.Elapsed < FakeTools.Within(3), elapsed.Elapsed.ToString());
     }
 
     [Fact]

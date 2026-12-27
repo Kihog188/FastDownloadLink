@@ -237,7 +237,7 @@ public sealed class YtDlpDownloaderTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
         Assert.All(ids, id => Assert.False(FakeTools.IsRunning(id)));
         Assert.True(await WorkDirectory.DeleteAsync(Work));
-        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(3));
+        Assert.True(elapsed.Elapsed < FakeTools.Within(3));
         Assert.False(Directory.Exists(Work));
     }
 

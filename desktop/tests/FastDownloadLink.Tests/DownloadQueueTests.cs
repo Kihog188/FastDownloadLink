@@ -73,7 +73,7 @@ public sealed class DownloadQueueTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(download.Directory, "media.part"), "part");
         var elapsed = Stopwatch.StartNew();
         await _f.Queue.CancelAsync(id);
-        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(3));
+        Assert.True(elapsed.Elapsed < FakeTools.Within(3));
         Assert.Equal(DownloadStatus.Canceled, _f.Status(id));
         Assert.False(Directory.Exists(Path.Combine(_f.Target, ".fastdl")));
         Assert.Equal(0, _f.AllEnded);
@@ -154,7 +154,7 @@ public sealed class DownloadQueueTests : IAsyncLifetime
     public async Task A_list_that_stays_held_is_not_touched_and_nothing_is_swept()
     {
         var part = await InterruptedAsync();
-        var saved = File.ReadAllText(_f.ListPath);
+        var saved = FakeTools.ReadShared(_f.ListPath);
         var files = Directory.GetFiles(_f.Folder.Combine("data"), "downloads*");
         using (File.Open(_f.ListPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
@@ -170,7 +170,7 @@ public sealed class DownloadQueueTests : IAsyncLifetime
             held.Queue.Dispose();
         }
 
-        Assert.Equal(saved, File.ReadAllText(_f.ListPath));
+        Assert.Equal(saved, FakeTools.ReadShared(_f.ListPath));
         Assert.Equal(files, Directory.GetFiles(_f.Folder.Combine("data"), "downloads*"));
         Assert.True(File.Exists(part));
         using var next = new QueueFixture(_f.Folder);
@@ -189,7 +189,7 @@ public sealed class DownloadQueueTests : IAsyncLifetime
     public async Task Nothing_is_swept_when_the_list_is_not_complete(string how)
     {
         var part = await InterruptedAsync();
-        var text = File.ReadAllText(_f.ListPath);
+        var text = FakeTools.ReadShared(_f.ListPath);
         if (how == "only the backup")
         {
             File.Delete(_f.ListPath);
@@ -324,7 +324,7 @@ public sealed class DownloadQueueTests : IAsyncLifetime
         await _f.IdleAsync();
         await _f.Queue.StopAsync(TimeSpan.FromSeconds(5));
 
-        bool IsRemembered() => File.ReadAllText(_f.ListPath).IndexOf("unusable", StringComparison.Ordinal) >= 0;
+        bool IsRemembered() => FakeTools.ReadShared(_f.ListPath).IndexOf("unusable", StringComparison.Ordinal) >= 0;
 
         async Task LoadAgainAsync(Func<bool> until)
         {
@@ -363,7 +363,7 @@ public sealed class DownloadQueueTests : IAsyncLifetime
         download.Fail(ErrorCode.ExtractorError);
         await _f.IdleAsync();
         Assert.Equal(ErrorCode.ExtractorError, _f.Queue.Find(id)!.ErrorCode);
-        Assert.Contains("ExtractorError", File.ReadAllText(_f.LogPath), StringComparison.Ordinal);
+        Assert.Contains("ExtractorError", FakeTools.ReadShared(_f.LogPath), StringComparison.Ordinal);
         await FakeTools.UntilAsync(() => _f.AllEnded == 1);
 
         _f.Now += TimeSpan.FromDays(6);

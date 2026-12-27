@@ -153,7 +153,7 @@ internal sealed class LocalServer : IDisposable
             if (cut < count)
             {
                 // Aborting discards what the client has not read yet.
-                await Task.Delay(100).ConfigureAwait(false);
+                await Task.Delay(300).ConfigureAwait(false);
                 response.Abort();
                 return;
             }

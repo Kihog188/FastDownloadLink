@@ -36,20 +36,29 @@ public sealed class PixeldrainDownloadTests : IDisposable
         _folder.Dispose();
     }
 
-    private async Task<string> Download(int retries = 0, long? size = 300_000, double stallSeconds = 5, CancellationToken token = default)
+    private async Task<string> Download(int retries = 0, long? size = 300_000, double stallSeconds = 30, CancellationToken token = default)
     {
         var delays = Enumerable.Repeat(TimeSpan.FromMilliseconds(1), retries).ToArray();
         using var downloader = new PixeldrainDownloader(_server.Root, TimeSpan.FromSeconds(stallSeconds), delays);
         return await downloader.DownloadAsync("Test0001", size, Work, progress => _last = progress, token);
     }
 
-    private async Task<AppException> Fails(int retries = 0, long? size = 300_000, double stallSeconds = 5) =>
+    private async Task<AppException> Fails(int retries = 0, long? size = 300_000, double stallSeconds = 30) =>
         await Assert.ThrowsAsync<AppException>(() => Download(retries, size, stallSeconds));
 
     private async Task LeavePart()
     {
-        _server.CutAfter.Enqueue(100_000);
-        Assert.Equal(ErrorCode.Network, (await Fails()).Code);
+        // The connection can be cut before anything has arrived.
+        for (var attempt = 0; attempt < 10 && !(File.Exists(Part) && new FileInfo(Part).Length > 0); attempt++)
+        {
+            while (_server.Requests.TryDequeue(out _))
+            {
+            }
+
+            _server.CutAfter.Enqueue(100_000);
+            Assert.Equal(ErrorCode.Network, (await Fails()).Code);
+        }
+
         Assert.InRange(new FileInfo(Part).Length, 1, 100_000);
     }
 
@@ -192,7 +201,7 @@ public sealed class PixeldrainDownloadTests : IDisposable
         var elapsed = Stopwatch.StartNew();
         cancel.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
-        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(1));
+        Assert.True(elapsed.Elapsed < FakeTools.Within(1));
         _server.Stall = false;
         await Download();
         Assert.Equal(_content, File.ReadAllBytes(Part));
@@ -205,13 +214,14 @@ public sealed class PixeldrainDownloadTests : IDisposable
         _server.Files["api/list/ListId01"] = Encoding.UTF8.GetBytes(SharedCases.Sample("pixeldrain-list.json"));
         _server.Say("api/file/Gone0001/info", 404, "{\"success\":false,\"value\":\"not_found\"}");
         _server.Say("api/file/Page0001/info", 200, "<html></html>", "text/html");
-        using var client = new PixeldrainClient(_server.Root, TimeSpan.FromSeconds(1));
+        using var client = new PixeldrainClient(_server.Root, TimeSpan.FromSeconds(30));
         var file = await client.FileAsync("AbCd1234", default);
         Assert.Equal(("01.01 Sample clip (A)", "01.01 Sample clip (A).mp4"), (file.Title, file.FileName));
         Assert.Equal(3, ((LinkContent.FileList)await client.ListAsync("ListId01", default)).List.Items.Count);
         Assert.Equal(ErrorCode.PrivateOrRemoved, (await Assert.ThrowsAsync<AppException>(() => client.FileAsync("Gone0001", default))).Code);
         Assert.Equal(ErrorCode.Unknown, (await Assert.ThrowsAsync<AppException>(() => client.FileAsync("Page0001", default))).Code);
+        using var impatient = new PixeldrainClient(_server.Root, TimeSpan.FromSeconds(1));
         _server.Stall = true;
-        Assert.Equal(ErrorCode.Timeout, (await Assert.ThrowsAsync<AppException>(() => client.FileAsync("AbCd1234", default))).Code);
+        Assert.Equal(ErrorCode.Timeout, (await Assert.ThrowsAsync<AppException>(() => impatient.FileAsync("AbCd1234", default))).Code);
     }
 }

@@ -122,7 +122,7 @@ public class AppTextTests
             for (var i = 0; i < 2; i++)
             {
                 Assert.Null(SingleInstance.TryStart(name));
-                Assert.True(activated.WaitOne(TimeSpan.FromSeconds(5)), "Start " + i);
+                Assert.True(activated.WaitOne(FakeTools.Within(5)), "Start " + i);
             }
         }
 

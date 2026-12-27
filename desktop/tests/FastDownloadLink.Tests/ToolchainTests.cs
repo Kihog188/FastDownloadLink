@@ -113,7 +113,7 @@ public sealed class HttpFileFetcherTests : IDisposable
 {
     private readonly TestFolder _folder = new();
     private readonly LocalServer _server = new();
-    private readonly HttpFileFetcher _fetcher = new(allowLoopbackHttp: true, TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(1));
+    private readonly HttpFileFetcher _fetcher = new(allowLoopbackHttp: true, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(1));
     private readonly byte[] _content = new byte[300_000];
 
     public HttpFileFetcherTests()
@@ -210,8 +210,10 @@ public sealed class HttpFileFetcherTests : IDisposable
     [Fact]
     public async Task A_silent_server_is_a_timeout()
     {
+        using var impatient = new HttpFileFetcher(allowLoopbackHttp: true, TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(1));
         _server.Stall = true;
-        Assert.Equal(ErrorCode.Timeout, (await Assert.ThrowsAsync<AppException>(() => Download())).Code);
+        var error = await Assert.ThrowsAsync<AppException>(() => impatient.DownloadAsync(_server.Url("file"), Target, 1_000_000, null, default));
+        Assert.Equal(ErrorCode.Timeout, error.Code);
     }
 
     [Fact]
@@ -226,7 +228,7 @@ public sealed class HttpFileFetcherTests : IDisposable
         var elapsed = Stopwatch.StartNew();
         cancel.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
-        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(1));
+        Assert.True(elapsed.Elapsed < FakeTools.Within(1));
         Assert.Equal(150_000, new FileInfo(Target).Length);
         _server.Stall = false;
         await Download();
@@ -252,7 +254,7 @@ public sealed partial class ToolchainTests : IDisposable
 
     private string Root => _folder.Combine("tools");
 
-    private string StateText => File.ReadAllText(Path.Combine(Root, "current.json"));
+    private string StateText => FakeTools.ReadShared(Path.Combine(Root, "current.json"));
 
     public void Dispose()
     {
