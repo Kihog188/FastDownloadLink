@@ -37,8 +37,13 @@ Requires Android 8.0 or later. On first launch the app needs about 100–200 MB 
 
 Videos are saved to `Movies/FastDL`, audio to `Music/FastDL`.
 
+### Windows
+There is also a version for Windows 10 (1903 or later) and Windows 11, 64-bit. On [Releases](https://github.com/Kihog188/FastDownloadLink/releases), open a release named "FastDownloadLink for Windows" and download `FastDownloadLink-<version>-windows-x64-setup.exe` (no administrator rights needed) or the `.zip`, then check its SHA-256 against `SHA256SUMS.txt`. The files are not code-signed, so Windows may warn about them.
+
+The package contains the app and Newtonsoft.Json only. On first launch the app downloads about 60 MB from the official releases of [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg (Gyan build)](https://github.com/GyanD/codexffmpeg), [QuickJS-NG](https://github.com/quickjs-ng/quickjs) and [7-Zip](https://github.com/ip7z/7zip).
+
 ### License
-FastDownloadLink is free software under the [GPL-3.0](LICENSE). Third-party components and their corresponding source: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+FastDownloadLink is free software under the [GPL-3.0-or-later](LICENSE). Third-party components and their corresponding source: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ### Credits
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp): extraction and download.
@@ -69,8 +74,13 @@ Yêu cầu Android 8.0 trở lên. Lần mở đầu tiên app cần thêm kho�
 
 Video được lưu vào `Movies/FastDL`, âm thanh vào `Music/FastDL`.
 
+### Windows
+Có thêm bản cho Windows 10 (1903 trở lên) và Windows 11, 64-bit. Ở trang [Releases](https://github.com/Kihog188/FastDownloadLink/releases), mở bản phát hành tên "FastDownloadLink for Windows" rồi tải `FastDownloadLink-<phiên bản>-windows-x64-setup.exe` (không cần quyền quản trị) hoặc file `.zip`, sau đó đối chiếu SHA-256 với `SHA256SUMS.txt`. File chưa được ký số nên Windows có thể cảnh báo.
+
+Gói cài chỉ chứa app và Newtonsoft.Json. Ở lần mở đầu tiên, app tải khoảng 60 MB từ bản phát hành chính thức của [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg (bản build của Gyan)](https://github.com/GyanD/codexffmpeg), [QuickJS-NG](https://github.com/quickjs-ng/quickjs) và [7-Zip](https://github.com/ip7z/7zip).
+
 ### Giấy phép
-FastDownloadLink là phần mềm tự do theo giấy phép [GPL-3.0](LICENSE). Danh sách thành phần bên thứ ba và mã nguồn tương ứng: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+FastDownloadLink là phần mềm tự do theo giấy phép [GPL-3.0-or-later](LICENSE). Danh sách thành phần bên thứ ba và mã nguồn tương ứng: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ### Ghi công
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp): trích xuất và tải.

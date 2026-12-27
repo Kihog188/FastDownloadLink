@@ -1,0 +1,120 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+  <!-- Shared -->
+  <sys:String x:Key="AppName">FastDownloadLink</sys:String>
+  <sys:String x:Key="NavHome">Home</sys:String>
+  <sys:String x:Key="NavDownloads">Downloads</sys:String>
+  <sys:String x:Key="NavSettings">Settings</sys:String>
+  <sys:String x:Key="ActionRetry">Retry</sys:String>
+  <sys:String x:Key="ActionUpdate">Update</sys:String>
+  <sys:String x:Key="ActionOpen">Open</sys:String>
+  <sys:String x:Key="ActionShowInFolder">Show in folder</sys:String>
+  <sys:String x:Key="ActionDownloadAgain">Download again</sys:String>
+  <sys:String x:Key="ActionCancel">Cancel</sys:String>
+  <sys:String x:Key="StatusUpdating">Updating…</sys:String>
+  <sys:String x:Key="QualityOriginal">Original</sys:String>
+  <sys:String x:Key="PlatformOther">Other</sys:String>
+  <sys:String x:Key="MenuCut">Cut</sys:String>
+  <sys:String x:Key="MenuCopy">Copy</sys:String>
+
+  <!-- Home -->
+  <sys:String x:Key="LinkPlaceholder">Paste video link</sys:String>
+  <sys:String x:Key="ActionPaste">Paste</sys:String>
+  <sys:String x:Key="GroupVideo">Video</sys:String>
+  <sys:String x:Key="GroupAudio">Audio</sys:String>
+  <sys:String x:Key="ActionDownload">Download</sys:String>
+  <sys:String x:Key="FileCountOne">{0} file</sys:String>
+  <sys:String x:Key="FileCountOther">{0} files</sys:String>
+  <sys:String x:Key="SelectAll">Select all</sys:String>
+  <sys:String x:Key="FileDownloaded">Downloaded</sys:String>
+  <sys:String x:Key="FileUnavailable">Unavailable</sys:String>
+  <sys:String x:Key="ToolsDownloading">Downloading tools · {0}%</sys:String>
+  <sys:String x:Key="ToolsFailed">Couldn't download tools</sys:String>
+
+  <!-- Downloads -->
+  <sys:String x:Key="TabActive">Downloading</sys:String>
+  <sys:String x:Key="TabDone">Downloaded</sys:String>
+  <sys:String x:Key="ActiveEmpty">No downloads</sys:String>
+  <sys:String x:Key="DoneEmpty">No files yet</sys:String>
+  <sys:String x:Key="StatusWaiting">Waiting</sys:String>
+  <sys:String x:Key="StatusDownloading">Downloading</sys:String>
+  <sys:String x:Key="StatusProcessing">Processing</sys:String>
+  <sys:String x:Key="StatusInterrupted">Interrupted</sys:String>
+  <sys:String x:Key="StatusCancelled">Cancelled</sys:String>
+  <sys:String x:Key="Eta">{0} left</sys:String>
+  <sys:String x:Key="FileMissing">File not found</sys:String>
+  <sys:String x:Key="DateToday">Today</sys:String>
+  <sys:String x:Key="DateYesterday">Yesterday</sys:String>
+  <sys:String x:Key="MenuCopyLink">Copy link</sys:String>
+  <sys:String x:Key="MenuDelete">Delete</sys:String>
+  <sys:String x:Key="RemoveFromHistory">Remove from history</sys:String>
+
+  <!-- Settings -->
+  <sys:String x:Key="SettingLanguage">Language</sys:String>
+  <sys:String x:Key="LanguageSystem">System default</sys:String>
+  <sys:String x:Key="LanguageVi">Tiếng Việt</sys:String>
+  <sys:String x:Key="LanguageEn">English</sys:String>
+  <sys:String x:Key="SettingVideoFormat">Video format</sys:String>
+  <sys:String x:Key="SettingFolder">Download folder</sys:String>
+  <sys:String x:Key="SettingEngine">yt-dlp engine</sys:String>
+  <sys:String x:Key="EngineMissing">Not installed</sys:String>
+  <sys:String x:Key="EngineChecking">Checking…</sys:String>
+  <sys:String x:Key="SettingVersion">Version</sys:String>
+  <sys:String x:Key="SettingSource">Source code</sys:String>
+  <sys:String x:Key="SettingLicenses">Licenses</sys:String>
+  <sys:String x:Key="RightsNotice">Only download content you have the right to download.</sys:String>
+
+  <!-- Dialogs and notices -->
+  <sys:String x:Key="CloseTitleOne">Downloading {0} item</sys:String>
+  <sys:String x:Key="CloseTitleOther">Downloading {0} items</sys:String>
+  <sys:String x:Key="CloseStop">Stop and exit</sys:String>
+  <sys:String x:Key="CloseKeep">Keep downloading</sys:String>
+  <sys:String x:Key="AlreadyDownloaded">Already downloaded. Download again?</sys:String>
+  <sys:String x:Key="AlreadyDownloadedFile">File already downloaded. Download again?</sys:String>
+  <sys:String x:Key="DeleteTitle">Delete this item?</sys:String>
+  <sys:String x:Key="DeleteHistoryOnly">Remove from history only</sys:String>
+  <sys:String x:Key="DeleteWithFile">Also delete file</sys:String>
+  <sys:String x:Key="ActionDelete">Delete</sys:String>
+  <sys:String x:Key="NoticeAdded">Added</sys:String>
+  <sys:String x:Key="NoticeView">View</sys:String>
+  <sys:String x:Key="NoticeNoLink">No link found</sys:String>
+  <sys:String x:Key="NoticeCopied">Copied</sys:String>
+  <sys:String x:Key="NoticeEngineUpdated">Updated to {0}</sys:String>
+  <sys:String x:Key="NoticeEngineLatest">Already up to date</sys:String>
+  <sys:String x:Key="NoticeEngineFailed">Update failed</sys:String>
+  <sys:String x:Key="NoticeEngineBusy">Downloads in progress, try again later</sys:String>
+  <sys:String x:Key="NoticeFolderDenied">Can't write to this folder</sys:String>
+  <sys:String x:Key="NoticeFileInUse">File is in use</sys:String>
+
+  <!-- Errors -->
+  <sys:String x:Key="ErrorInvalidUrl">Invalid link</sys:String>
+  <sys:String x:Key="ErrorPlaylist">Playlists aren't supported</sys:String>
+  <sys:String x:Key="ErrorUnsupportedUrl">This site isn't supported</sys:String>
+  <sys:String x:Key="ErrorLoginRequired">Login required. Only public content is supported.</sys:String>
+  <sys:String x:Key="ErrorPrivateOrRemoved">Content is private or removed</sys:String>
+  <sys:String x:Key="ErrorGeoBlocked">Not available in your region</sys:String>
+  <sys:String x:Key="ErrorDrm">DRM-protected content can't be downloaded</sys:String>
+  <sys:String x:Key="ErrorLive">Live streams aren't supported</sys:String>
+  <sys:String x:Key="ErrorExtractor">Couldn't get the video</sys:String>
+  <sys:String x:Key="ErrorNetwork">Connection error</sys:String>
+  <sys:String x:Key="ErrorTimeout">Timed out</sys:String>
+  <sys:String x:Key="ErrorNoSpace">Not enough disk space</sys:String>
+  <sys:String x:Key="ErrorFolder">Can't write to the download folder</sys:String>
+  <sys:String x:Key="ErrorPostprocess">Couldn't process the file</sys:String>
+  <sys:String x:Key="ErrorRateLimited">Download limit reached, try again later</sys:String>
+  <sys:String x:Key="ErrorUnsupportedFile">This file type isn't supported</sys:String>
+  <sys:String x:Key="ErrorNoFilesInList">No supported files in this list</sys:String>
+  <sys:String x:Key="ErrorUnknown">Something went wrong</sys:String>
+
+  <!-- Read by screen readers only -->
+  <sys:String x:Key="NarClearLink">Clear link</sys:String>
+  <sys:String x:Key="NarLoading">Getting info</sys:String>
+  <sys:String x:Key="NarSelectAll">Select all, {0} of {1}</sys:String>
+  <sys:String x:Key="NarCancel">Cancel</sys:String>
+  <sys:String x:Key="NarRemove">Remove</sys:String>
+  <sys:String x:Key="NarMore">More options</sys:String>
+  <sys:String x:Key="NarBack">Back</sys:String>
+
+</ResourceDictionary>

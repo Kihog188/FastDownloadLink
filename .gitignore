@@ -35,6 +35,10 @@ captures/
 .classpath
 .settings/
 bin/
+obj/
+TestResults/
+*.trx
+desktop/installer/Output/
 
 # Logs / OS
 *.log

@@ -1,0 +1,21 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <SolidColorBrush x:Key="Primary" Color="#0F766E" />
+  <SolidColorBrush x:Key="PrimaryHover" Color="#0C655E" />
+  <SolidColorBrush x:Key="PrimaryPressed" Color="#0A5650" />
+  <SolidColorBrush x:Key="OnPrimary" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="SecondaryContainer" Color="#CDEAE6" />
+  <SolidColorBrush x:Key="OnSecondaryContainer" Color="#00201D" />
+  <SolidColorBrush x:Key="Surface" Color="#FCFCFD" />
+  <SolidColorBrush x:Key="OnSurface" Color="#1B1C1F" />
+  <SolidColorBrush x:Key="OnSurfaceVariant" Color="#5E626A" />
+  <SolidColorBrush x:Key="SurfaceContainerLow" Color="#F6F7F8" />
+  <SolidColorBrush x:Key="SurfaceContainer" Color="#F0F1F3" />
+  <SolidColorBrush x:Key="SurfaceContainerHigh" Color="#EAEBEE" />
+  <SolidColorBrush x:Key="SurfaceContainerHighest" Color="#E3E5E8" />
+  <SolidColorBrush x:Key="Outline" Color="#787C84" />
+  <SolidColorBrush x:Key="OutlineVariant" Color="#DEE0E4" />
+  <SolidColorBrush x:Key="Error" Color="#B3261E" />
+
+</ResourceDictionary>

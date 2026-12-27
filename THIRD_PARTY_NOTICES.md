@@ -1,7 +1,8 @@
 # Third-party notices
 
 FastDownloadLink is licensed under the GNU General Public License v3.0 or later (see `LICENSE`).
-The APKs bundle the third-party software listed below. Full license texts are included in the app
+The Android APKs bundle the third-party software listed below (the Windows app is covered in
+[Windows](#windows) at the end). Full license texts are included in the app
 (Settings > Licenses) and in `feature/settings/src/main/assets/licenses/` of this repository.
 
 This list was produced by unpacking the exact artifacts the app is built with
@@ -155,3 +156,54 @@ Notes:
 | OkHttp, Okio | Apache-2.0 | https://square.github.io/okhttp/ |
 | Jackson (databind, core, annotations) | Apache-2.0 | https://github.com/FasterXML/jackson |
 | Apache Commons IO, Apache Commons Compress | Apache-2.0 | https://commons.apache.org/ |
+
+## Windows
+
+Each Windows release is built from the tag `desktop-vX.Y.Z` of this repository; the tag is the
+Corresponding Source of the installer and the zip attached to that release.
+
+### Included in the installer and the zip
+
+| Component | Version | License | Source |
+|---|---|---|---|
+| Newtonsoft.Json | 13.0.4 | MIT | https://github.com/JamesNK/Newtonsoft.Json/tree/13.0.4 |
+
+The installer is made with [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7.4 and contains its setup and
+uninstall program ([Inno Setup License](https://jrsoftware.org/files/is/license.txt)).
+
+### Downloaded by the app from their publishers, not distributed with it
+
+The app fetches these programs from the official release pages on first launch and checks their SHA-256.
+Their license texts are shown in the app (Settings > Licenses).
+
+| Component | Version | License | Downloaded from | Source |
+|---|---|---|---|---|
+| yt-dlp (`yt-dlp_win.zip`) | newest release, updated by the app | Unlicense; the Windows build as a whole is GPL-3.0-or-later | https://github.com/yt-dlp/yt-dlp/releases | https://github.com/yt-dlp/yt-dlp |
+| FFmpeg (essentials build by Gyan) | 9.1 | GPL-3.0-or-later | https://github.com/GyanD/codexffmpeg/releases/tag/9.1 | https://github.com/FFmpeg/FFmpeg/commit/74e4393595 |
+| QuickJS-NG (includes mimalloc) | 0.19.0 | MIT | https://github.com/quickjs-ng/quickjs/releases/tag/v0.19.0 | https://github.com/quickjs-ng/quickjs/tree/v0.19.0 |
+| 7-Zip (`7zr.exe`) | 26.06 | LGPL-2.1-or-later | https://github.com/ip7z/7zip/releases/tag/26.06 | https://www.7-zip.org/ |
+
+### Newtonsoft.Json license
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2007 James Newton-King
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```

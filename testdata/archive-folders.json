@@ -1,0 +1,6 @@
+[
+  {"name": "name is free", "input": {"name": "x.rar", "existing": ["y.rar", "1/x.rar"]}, "expected": "x.rar"},
+  {"name": "taken once", "input": {"name": "x.rar", "existing": ["x.rar"]}, "expected": "1/x.rar"},
+  {"name": "taken in the first sub-folder too", "input": {"name": "x.rar", "existing": ["x.rar", "1/x.rar"]}, "expected": "2/x.rar"},
+  {"name": "first gap is used", "input": {"name": "x.rar", "existing": ["x.rar", "1/x.rar", "3/x.rar"]}, "expected": "2/x.rar"}
+]

@@ -1,0 +1,120 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+  <!-- Shared -->
+  <sys:String x:Key="AppName">FastDownloadLink</sys:String>
+  <sys:String x:Key="NavHome">Trang chủ</sys:String>
+  <sys:String x:Key="NavDownloads">Danh sách tải</sys:String>
+  <sys:String x:Key="NavSettings">Cài đặt</sys:String>
+  <sys:String x:Key="ActionRetry">Thử lại</sys:String>
+  <sys:String x:Key="ActionUpdate">Cập nhật</sys:String>
+  <sys:String x:Key="ActionOpen">Mở</sys:String>
+  <sys:String x:Key="ActionShowInFolder">Mở thư mục</sys:String>
+  <sys:String x:Key="ActionDownloadAgain">Tải lại</sys:String>
+  <sys:String x:Key="ActionCancel">Hủy</sys:String>
+  <sys:String x:Key="StatusUpdating">Đang cập nhật…</sys:String>
+  <sys:String x:Key="QualityOriginal">Gốc</sys:String>
+  <sys:String x:Key="PlatformOther">Khác</sys:String>
+  <sys:String x:Key="MenuCut">Cắt</sys:String>
+  <sys:String x:Key="MenuCopy">Sao chép</sys:String>
+
+  <!-- Home -->
+  <sys:String x:Key="LinkPlaceholder">Dán link video</sys:String>
+  <sys:String x:Key="ActionPaste">Dán</sys:String>
+  <sys:String x:Key="GroupVideo">Video</sys:String>
+  <sys:String x:Key="GroupAudio">Âm thanh</sys:String>
+  <sys:String x:Key="ActionDownload">Tải xuống</sys:String>
+  <sys:String x:Key="FileCountOne">{0} file</sys:String>
+  <sys:String x:Key="FileCountOther">{0} file</sys:String>
+  <sys:String x:Key="SelectAll">Chọn tất cả</sys:String>
+  <sys:String x:Key="FileDownloaded">Đã tải</sys:String>
+  <sys:String x:Key="FileUnavailable">Không tải được</sys:String>
+  <sys:String x:Key="ToolsDownloading">Đang tải công cụ · {0}%</sys:String>
+  <sys:String x:Key="ToolsFailed">Không tải được công cụ</sys:String>
+
+  <!-- Downloads -->
+  <sys:String x:Key="TabActive">Đang tải</sys:String>
+  <sys:String x:Key="TabDone">Đã tải</sys:String>
+  <sys:String x:Key="ActiveEmpty">Chưa có lượt tải</sys:String>
+  <sys:String x:Key="DoneEmpty">Chưa có file nào</sys:String>
+  <sys:String x:Key="StatusWaiting">Đang chờ</sys:String>
+  <sys:String x:Key="StatusDownloading">Đang tải</sys:String>
+  <sys:String x:Key="StatusProcessing">Đang xử lý</sys:String>
+  <sys:String x:Key="StatusInterrupted">Bị gián đoạn</sys:String>
+  <sys:String x:Key="StatusCancelled">Đã hủy</sys:String>
+  <sys:String x:Key="Eta">còn {0}</sys:String>
+  <sys:String x:Key="FileMissing">Không còn file</sys:String>
+  <sys:String x:Key="DateToday">Hôm nay</sys:String>
+  <sys:String x:Key="DateYesterday">Hôm qua</sys:String>
+  <sys:String x:Key="MenuCopyLink">Sao chép link</sys:String>
+  <sys:String x:Key="MenuDelete">Xóa</sys:String>
+  <sys:String x:Key="RemoveFromHistory">Xóa khỏi lịch sử</sys:String>
+
+  <!-- Settings -->
+  <sys:String x:Key="SettingLanguage">Ngôn ngữ</sys:String>
+  <sys:String x:Key="LanguageSystem">Theo hệ thống</sys:String>
+  <sys:String x:Key="LanguageVi">Tiếng Việt</sys:String>
+  <sys:String x:Key="LanguageEn">English</sys:String>
+  <sys:String x:Key="SettingVideoFormat">Định dạng video</sys:String>
+  <sys:String x:Key="SettingFolder">Thư mục tải</sys:String>
+  <sys:String x:Key="SettingEngine">Engine yt-dlp</sys:String>
+  <sys:String x:Key="EngineMissing">Chưa có</sys:String>
+  <sys:String x:Key="EngineChecking">Đang kiểm tra…</sys:String>
+  <sys:String x:Key="SettingVersion">Phiên bản</sys:String>
+  <sys:String x:Key="SettingSource">Mã nguồn</sys:String>
+  <sys:String x:Key="SettingLicenses">Giấy phép</sys:String>
+  <sys:String x:Key="RightsNotice">Chỉ tải nội dung bạn có quyền tải.</sys:String>
+
+  <!-- Dialogs and notices -->
+  <sys:String x:Key="CloseTitleOne">Đang tải {0} mục</sys:String>
+  <sys:String x:Key="CloseTitleOther">Đang tải {0} mục</sys:String>
+  <sys:String x:Key="CloseStop">Dừng và thoát</sys:String>
+  <sys:String x:Key="CloseKeep">Tiếp tục tải</sys:String>
+  <sys:String x:Key="AlreadyDownloaded">Đã tải video này. Tải lại?</sys:String>
+  <sys:String x:Key="AlreadyDownloadedFile">Đã tải file này. Tải lại?</sys:String>
+  <sys:String x:Key="DeleteTitle">Xóa mục này?</sys:String>
+  <sys:String x:Key="DeleteHistoryOnly">Chỉ xóa khỏi lịch sử</sys:String>
+  <sys:String x:Key="DeleteWithFile">Xóa cả file</sys:String>
+  <sys:String x:Key="ActionDelete">Xóa</sys:String>
+  <sys:String x:Key="NoticeAdded">Đã thêm</sys:String>
+  <sys:String x:Key="NoticeView">Xem</sys:String>
+  <sys:String x:Key="NoticeNoLink">Không tìm thấy link</sys:String>
+  <sys:String x:Key="NoticeCopied">Đã sao chép</sys:String>
+  <sys:String x:Key="NoticeEngineUpdated">Đã cập nhật {0}</sys:String>
+  <sys:String x:Key="NoticeEngineLatest">Đã là bản mới nhất</sys:String>
+  <sys:String x:Key="NoticeEngineFailed">Cập nhật thất bại</sys:String>
+  <sys:String x:Key="NoticeEngineBusy">Đang có lượt tải, thử lại sau</sys:String>
+  <sys:String x:Key="NoticeFolderDenied">Không ghi được vào thư mục này</sys:String>
+  <sys:String x:Key="NoticeFileInUse">File đang được dùng</sys:String>
+
+  <!-- Errors -->
+  <sys:String x:Key="ErrorInvalidUrl">Link không hợp lệ</sys:String>
+  <sys:String x:Key="ErrorPlaylist">Chưa hỗ trợ playlist</sys:String>
+  <sys:String x:Key="ErrorUnsupportedUrl">Chưa hỗ trợ trang này</sys:String>
+  <sys:String x:Key="ErrorLoginRequired">Nội dung yêu cầu đăng nhập. Chỉ hỗ trợ nội dung công khai.</sys:String>
+  <sys:String x:Key="ErrorPrivateOrRemoved">Nội dung riêng tư hoặc đã bị xóa</sys:String>
+  <sys:String x:Key="ErrorGeoBlocked">Nội dung không khả dụng ở khu vực của bạn</sys:String>
+  <sys:String x:Key="ErrorDrm">Nội dung có DRM, không thể tải</sys:String>
+  <sys:String x:Key="ErrorLive">Chưa hỗ trợ video đang phát trực tiếp</sys:String>
+  <sys:String x:Key="ErrorExtractor">Không lấy được video</sys:String>
+  <sys:String x:Key="ErrorNetwork">Lỗi kết nối</sys:String>
+  <sys:String x:Key="ErrorTimeout">Hết thời gian chờ</sys:String>
+  <sys:String x:Key="ErrorNoSpace">Không đủ dung lượng ổ đĩa</sys:String>
+  <sys:String x:Key="ErrorFolder">Không ghi được vào thư mục tải</sys:String>
+  <sys:String x:Key="ErrorPostprocess">Lỗi xử lý file</sys:String>
+  <sys:String x:Key="ErrorRateLimited">Đang bị giới hạn lượt tải, thử lại sau</sys:String>
+  <sys:String x:Key="ErrorUnsupportedFile">Chưa hỗ trợ loại file này</sys:String>
+  <sys:String x:Key="ErrorNoFilesInList">Danh sách không có file được hỗ trợ</sys:String>
+  <sys:String x:Key="ErrorUnknown">Đã xảy ra lỗi</sys:String>
+
+  <!-- Read by screen readers only -->
+  <sys:String x:Key="NarClearLink">Xóa link</sys:String>
+  <sys:String x:Key="NarLoading">Đang lấy thông tin</sys:String>
+  <sys:String x:Key="NarSelectAll">Chọn tất cả, {0} trên {1}</sys:String>
+  <sys:String x:Key="NarCancel">Hủy</sys:String>
+  <sys:String x:Key="NarRemove">Xóa</sys:String>
+  <sys:String x:Key="NarMore">Tùy chọn khác</sys:String>
+  <sys:String x:Key="NarBack">Quay lại</sys:String>
+
+</ResourceDictionary>

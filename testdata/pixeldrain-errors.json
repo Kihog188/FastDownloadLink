@@ -1,0 +1,22 @@
+[
+  {"name": "403 file_rate_limited_captcha_required", "input": {"httpCode": 403, "value": "file_rate_limited_captcha_required"}, "expected": "FILE_LOCKED"},
+  {"name": "429 file_rate_limited_captcha_required", "input": {"httpCode": 429, "value": "file_rate_limited_captcha_required"}, "expected": "FILE_LOCKED"},
+  {"name": "403 virus_detected_captcha_required", "input": {"httpCode": 403, "value": "virus_detected_captcha_required"}, "expected": "FILE_LOCKED"},
+  {"name": "403 hotlink_detected", "input": {"httpCode": 403, "value": "hotlink_detected"}, "expected": "FILE_LOCKED"},
+  {"name": "403 ip_download_limited_captcha_required", "input": {"httpCode": 403, "value": "ip_download_limited_captcha_required"}, "expected": "RATE_LIMITED"},
+  {"name": "403 transfer_limit_exceeded", "input": {"httpCode": 403, "value": "transfer_limit_exceeded"}, "expected": "RATE_LIMITED"},
+  {"name": "403 download_limit_exceeded", "input": {"httpCode": 403, "value": "download_limit_exceeded"}, "expected": "RATE_LIMITED"},
+  {"name": "403 max_concurrent_downloads", "input": {"httpCode": 403, "value": "max_concurrent_downloads"}, "expected": "RATE_LIMITED"},
+  {"name": "503 server_overload_captcha_required", "input": {"httpCode": 503, "value": "server_overload_captcha_required"}, "expected": "RATE_LIMITED"},
+  {"name": "429 None", "input": {"httpCode": 429, "value": null}, "expected": "RATE_LIMITED"},
+  {"name": "403 None", "input": {"httpCode": 403, "value": null}, "expected": "RATE_LIMITED"},
+  {"name": "403 something_new", "input": {"httpCode": 403, "value": "something_new"}, "expected": "RATE_LIMITED"},
+  {"name": "404 None", "input": {"httpCode": 404, "value": null}, "expected": "PRIVATE_OR_REMOVED"},
+  {"name": "404 not_found", "input": {"httpCode": 404, "value": "not_found"}, "expected": "PRIVATE_OR_REMOVED"},
+  {"name": "200 not_found", "input": {"httpCode": 200, "value": "not_found"}, "expected": "PRIVATE_OR_REMOVED"},
+  {"name": "451 None", "input": {"httpCode": 451, "value": null}, "expected": "PRIVATE_OR_REMOVED"},
+  {"name": "500 None", "input": {"httpCode": 500, "value": null}, "expected": "NETWORK"},
+  {"name": "502 None", "input": {"httpCode": 502, "value": null}, "expected": "NETWORK"},
+  {"name": "400 None", "input": {"httpCode": 400, "value": null}, "expected": "UNKNOWN"},
+  {"name": "302 None", "input": {"httpCode": 302, "value": null}, "expected": "UNKNOWN"}
+]

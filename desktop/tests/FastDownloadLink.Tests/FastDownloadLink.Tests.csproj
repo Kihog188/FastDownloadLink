@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" PrivateAssets="all" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FastDownloadLink.App\FastDownloadLink.App.csproj" />
+    <ProjectReference Include="..\..\src\FastDownloadLink.Core\FastDownloadLink.Core.csproj" />
+    <ProjectReference Include="..\FakeTool\FakeTool.csproj" />
+  </ItemGroup>
+
+  <!-- Cases and samples shared with the Android app, used from where they are. -->
+  <PropertyGroup>
+    <RepositoryRoot>$(MSBuildThisFileDirectory)..\..\..\</RepositoryRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(RepositoryRoot)testdata\*.json" LinkBase="testdata" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(RepositoryRoot)core\engine\src\test\resources\info_*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(RepositoryRoot)core\engine\src\test\resources\generic-*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(RepositoryRoot)core\data\src\test\resources\pixeldrain-*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Resource dictionaries of the app, read as plain XML. -->
+  <ItemGroup>
+    <None Include="..\..\src\FastDownloadLink.App\Strings\*.xaml" LinkBase="app" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\FastDownloadLink.App\Themes\Theme.*.xaml" LinkBase="app" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\FastDownloadLink.App\ViewModels\*.cs" LinkBase="app\code" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\FastDownloadLink.App\Text\*.cs" LinkBase="app\code" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
