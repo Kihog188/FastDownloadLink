@@ -393,6 +393,56 @@ class DownloadsScreenTest {
     }
 
     @Test
+    fun archiveActiveRow_showsFullNameAndType() {
+        show(
+            DownloadsUiState(
+                isLoading = false,
+                active = listOf(
+                    active(50, DownloadStatus.DOWNLOADING, progress = 0.3f, choice = FormatChoice.Original)
+                        .copy(platform = Platform.PIXELDRAIN, title = "Sample archive.zip", archiveType = "ZIP"),
+                ),
+            ),
+        )
+        compose.onNodeWithText("Sample archive.zip").assertIsDisplayed()
+        compose.onNodeWithText("Pixeldrain · ${str(CommonR.string.quality_original)}").assertIsDisplayed()
+        // Drawn in the thumbnail frame, not read by accessibility services.
+        compose.onNodeWithText("ZIP", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("ZIP").assertDoesNotExist()
+    }
+
+    @Test
+    fun archiveCompletedRows_showType_alsoWhenFileIsMissing() {
+        show(
+            DownloadsUiState(
+                tab = DownloadsTab.COMPLETED,
+                isLoading = false,
+                completedGroups = listOf(
+                    CompletedGroup(
+                        DayLabel.Today,
+                        listOf(
+                            CompletedItemUi(
+                                51, "Sample files.part1.rar", Platform.PIXELDRAIN, null, FormatChoice.Original, 5_000_000,
+                                fileMissing = false, archiveType = "RAR",
+                            ),
+                            CompletedItemUi(
+                                52, "Sample backup.7z", Platform.PIXELDRAIN, null, FormatChoice.Original, null,
+                                fileMissing = true, archiveType = "7Z",
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        compose.onNodeWithText("RAR", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("7Z", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(DownloadsTestTags.completedRow(52))
+            .assertTextContains("Sample backup.7z")
+            .assertTextContains(str(R.string.downloads_file_missing))
+        compose.onNodeWithTag(DownloadsTestTags.completedRow(51)).performClick()
+        assertEquals(DownloadsEvent.OpenItem(51), events.single())
+    }
+
+    @Test
     fun missingFileMenu_hasNoShare() {
         show(DownloadsUiState(tab = DownloadsTab.COMPLETED, isLoading = false, completedGroups = completed))
         compose.onNodeWithTag(DownloadsTestTags.completedRowMore(11)).performClick()

@@ -4,6 +4,7 @@ import android.content.Context
 import com.fdv.videodownloader.core.common.AppInfo
 import com.fdv.videodownloader.core.common.di.Dispatcher
 import com.fdv.videodownloader.core.common.di.FdvDispatchers
+import com.fdv.videodownloader.core.common.redactUrls
 import com.fdv.videodownloader.core.engine.DownloadEngine
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.Platform
@@ -55,7 +56,7 @@ class ErrorLogStore(
                 field("platform", platform?.name).append(',')
                 field("engine", engine).append(',')
                 field("app", appVersion()).append(',')
-                field("detail", detail?.let { shorten(it) })
+                field("detail", detail?.let { shorten(redactUrls(it)) })
                 append('}')
             }
             withContext(ioDispatcher) {

@@ -21,6 +21,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -55,6 +56,8 @@ class MediaInfoRepositoryImplTest {
         override val state = MutableStateFlow(EngineState.READY)
         var fetch: suspend (String) -> MediaInfo = { info }
         var initCalls = 0
+        var timeoutMs: Long? = null
+        override fun infoTimeoutMs(url: String) = timeoutMs ?: super.infoTimeoutMs(url)
         var initResult = EngineState.READY
         override suspend fun initialize() {
             initCalls++
@@ -71,6 +74,7 @@ class MediaInfoRepositoryImplTest {
         var list: suspend (String) -> PixeldrainResponse<PixeldrainListDto> = { error("not stubbed") }
         override suspend fun fileInfo(id: String) = file(id)
         override suspend fun list(id: String) = list.invoke(id)
+        override suspend fun probeFile(id: String): PixeldrainResponse<Unit> = error("not used")
     }
 
     private val engine = FakeEngine()
@@ -177,6 +181,15 @@ class MediaInfoRepositoryImplTest {
         runCurrent()
         assertEquals(ErrorCode.TIMEOUT, (call.await().exceptionOrNull() as FdvException).code)
         assertTrue(logFile.readText().contains("\"code\":\"TIMEOUT\""))
+    }
+
+    @Test
+    fun `a longer limit of the engine is respected`() = runTest {
+        engine.timeoutMs = 180_000
+        engine.fetch = { delay(179_000); info }
+        assertEquals(info, repository().fetch("https://youtu.be/abc"))
+        engine.fetch = { delay(181_000); info }
+        assertEquals(ErrorCode.TIMEOUT, repository().fetchError())
     }
 
     @Test

@@ -1,11 +1,10 @@
 package com.fdv.videodownloader.core.download
 
 import com.fdv.videodownloader.core.common.PermissionChecker
+import com.fdv.videodownloader.core.data.archive.ArchiveDownloader
 import com.fdv.videodownloader.core.data.log.ErrorLogStore
 import com.fdv.videodownloader.core.data.queue.DownloadQueueStore
 import com.fdv.videodownloader.core.data.queue.QueuedDownload
-import com.fdv.videodownloader.core.data.repository.UserPreferences
-import com.fdv.videodownloader.core.data.repository.UserPreferencesRepository
 import com.fdv.videodownloader.core.data.scheduler.EngineLock
 import com.fdv.videodownloader.core.data.storage.MediaStoreSaver
 import com.fdv.videodownloader.core.data.storage.SavedMedia
@@ -23,7 +22,9 @@ import com.fdv.videodownloader.core.model.FdvException
 import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.Platform
+import com.fdv.videodownloader.core.model.VideoContainer
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -38,7 +39,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -67,6 +67,11 @@ class DownloadQueueManagerTest {
 
     private val store = FakeQueueStore()
     private val engine = FakeEngine()
+    private val archives = FakeArchives()
+
+    /** Files the limit classifier was asked about, and its answer. */
+    private val classified = mutableListOf<String>()
+    private var classification = ErrorCode.RATE_LIMITED
     private val notifier = mockk<DownloadResultNotifier>(relaxed = true)
     private val launcher = mockk<DownloadServiceLauncher> { every { launch() } returns true }
     private val permissions = object : PermissionChecker {
@@ -81,12 +86,7 @@ class DownloadQueueManagerTest {
             SavedMedia("content://media/1", "t.mp4", "video/mp4", 10)
         }
     }
-    private val preferences = object : UserPreferencesRepository {
-        override val preferences = flowOf(UserPreferences(null, false, false, maxConcurrentDownloads = 2))
-        override suspend fun setLastChoice(choice: FormatChoice) = Unit
-        override suspend fun setNotificationPermissionAsked() = Unit
-        override suspend fun setStoragePermissionAsked() = Unit
-    }
+    private val preferences = FakePreferences()
 
     private lateinit var tempFiles: TempFileStore
     private val converter = FakeConverter()
@@ -104,9 +104,11 @@ class DownloadQueueManagerTest {
         return DownloadQueueManager(
             store = store,
             engine = engine,
+            archiveDownloader = archives,
+            limitClassifier = { fileId -> classified += fileId; classification },
             saver = saver,
             tempFiles = tempFiles,
-            conversionStep = ConversionStep(converter, storage, tempFiles, errorLog),
+            conversionStep = ConversionStep(converter, storage, tempFiles, errorLog, preferences),
             errorLog = errorLog,
             preferences = preferences,
             engineLock = EngineLock(),
@@ -598,6 +600,116 @@ class DownloadQueueManagerTest {
         assertEquals(DownloadStatus.COMPLETED, store.status(1))
     }
 
+    // ---- Archives, container and saved link info -----------------------------------------------------
+
+    @Test
+    fun `an archive skips the engine and the conversion and is saved under its own name`() = runTest {
+        unplayable()
+        coEvery { saver.saveArchive(any(), any(), any()) } returns SavedMedia("content://d/1", "Sample.part1.rar", "application/vnd.rar", 4)
+        store.addArchive(1, "Sample.part1.rar", "RAR", totalBytes = 4)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        val call = archives.calls.single()
+        assertEquals("1", call.fileId)
+        assertEquals(4L, call.expectedBytes)
+        assertEquals(tempFiles.dirFor(1), call.dir)
+        assertEquals(0.5f, m.progress.value.getValue(1).fraction)
+
+        archives.finish(1, tmp.newFile("archive.bin"))
+        runCurrent()
+
+        assertEquals(DownloadStatus.COMPLETED, store.status(1))
+        assertFalse(DownloadStatus.CONVERTING in store.history.getValue(1))
+        assertTrue(engine.started.isEmpty())
+        assertTrue(converter.planned.isEmpty())
+        coVerify(exactly = 1) { saver.saveArchive(match { it.name == "archive.bin" }, "Sample.part1.rar", "RAR") }
+        assertTrue(saves.isEmpty())
+        assertFalse(tempFiles.dirFor(1).exists())
+    }
+
+    @Test
+    fun `an archive that could not be saved is not downloaded again`() = runTest {
+        coEvery { saver.saveArchive(any(), any(), any()) } throws FdvException(ErrorCode.NO_SPACE, "full")
+        store.addArchive(1, "Sample.zip", "ZIP", totalBytes = 4)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        archives.finish(1, tmp.newFile("archive.bin"))
+        runCurrent()
+        assertEquals(ErrorCode.NO_SPACE, store.rows.getValue(1).errorCode)
+
+        coEvery { saver.saveArchive(any(), any(), any()) } returns SavedMedia("content://d/1", "Sample.zip", "application/zip", 4)
+        store.requeue(1)
+        m.start()
+        runCurrent()
+        assertEquals(1, archives.calls.size)
+        assertEquals(DownloadStatus.COMPLETED, store.status(1))
+    }
+
+    @Test
+    fun `cancelling an archive stops the transfer and deletes its files`() = runTest {
+        store.addArchive(1, "Sample.zip", "ZIP", totalBytes = 4)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        val dir = tempFiles.dirFor(1).apply { mkdirs(); File(this, "archive.part").writeText("p") }
+        m.cancel(1)
+        runCurrent()
+        assertEquals(listOf("1"), archives.cancelled)
+        assertEquals(DownloadStatus.CANCELED, store.status(1))
+        assertFalse(dir.exists())
+    }
+
+    @Test
+    fun `the engine gets the container stored with the row`() = runTest {
+        store.add(1)
+        store.add(2)
+        store.rows[2] = store.rows.getValue(2).let { it.copy(item = it.item.copy(videoContainer = VideoContainer.MKV)) }
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        assertEquals(listOf(VideoContainer.MP4, VideoContainer.MKV), engine.requests.map { it.container })
+    }
+
+    @Test
+    fun `saved link info is discarded when a row is completed or canceled, not when it failed`() = runTest {
+        store.add(1, 2, 3, 4)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.fail(1, FdvException(ErrorCode.NETWORK, "x"))
+        runCurrent()
+        assertTrue(store.discarded.isEmpty())
+        engine.finish(2, tmp.newFile("b.mp4"))
+        runCurrent()
+        assertEquals(listOf(2L), store.discarded)
+        m.cancel(3)
+        runCurrent()
+        assertEquals(listOf(2L, 3L), store.discarded)
+    }
+
+    @Test
+    fun `turning conversions off while converting saves the source`() = runTest {
+        unplayable()
+        converter.gate = CompletableDeferred()
+        store.add(1)
+        val m = readyManager()
+        m.start()
+        runCurrent()
+        engine.finish(1, tmp.newFile("a.mkv"))
+        runCurrent()
+        assertEquals(DownloadStatus.CONVERTING, store.status(1))
+
+        preferences.setAutoConvert(false)
+        runCurrent()
+
+        assertEquals(DownloadStatus.COMPLETED, store.status(1))
+        assertEquals("a.mkv", saves.single().file.name)
+        assertEquals("data", saves.single().content)
+        verify(exactly = 0) { notifier.notifyFailed(any(), any()) }
+    }
+
     @Test
     fun `retry after a failed save does not download again`() = runTest {
         store.add(1)
@@ -630,17 +742,17 @@ class DownloadQueueManagerRateLimitTest {
 
     private val store = FakeQueueStore()
     private val engine = FakeEngine()
+    private val archives = FakeArchives()
+
+    /** Files the limit classifier was asked about, and its answer. */
+    private val classified = mutableListOf<String>()
+    private var classification = ErrorCode.RATE_LIMITED
     private val notifier = mockk<DownloadResultNotifier>(relaxed = true)
     private val launcher = mockk<DownloadServiceLauncher> { every { launch() } returns true }
     private val saver = mockk<MediaStoreSaver>().also {
         coEvery { it.save(any(), any(), any(), any()) } answers { SavedMedia("content://media/1", "t.mp4", "video/mp4", 10) }
     }
-    private val preferences = object : UserPreferencesRepository {
-        override val preferences = flowOf(UserPreferences(null, false, false, maxConcurrentDownloads = 2))
-        override suspend fun setLastChoice(choice: FormatChoice) = Unit
-        override suspend fun setNotificationPermissionAsked() = Unit
-        override suspend fun setStoragePermissionAsked() = Unit
-    }
+    private val preferences = FakePreferences()
 
     private fun TestScope.readyManager(): DownloadQueueManager {
         val io = StandardTestDispatcher(testScheduler)
@@ -649,9 +761,11 @@ class DownloadQueueManagerRateLimitTest {
         return DownloadQueueManager(
             store = store,
             engine = engine,
+            archiveDownloader = archives,
+            limitClassifier = { fileId -> classified += fileId; classification },
             saver = saver,
             tempFiles = tempFiles,
-            conversionStep = ConversionStep(FakeConverter(), FakeStorage(), tempFiles, errorLog),
+            conversionStep = ConversionStep(FakeConverter(), FakeStorage(), tempFiles, errorLog, preferences),
             errorLog = errorLog,
             preferences = preferences,
             engineLock = EngineLock(),
@@ -708,6 +822,63 @@ class DownloadQueueManagerRateLimitTest {
         assertEquals(DownloadStatus.QUEUED, store.status(3))
         assertEquals(listOf(1L, 2L, 4L), engine.started)
         assertTrue(m.isIdleNow())
+    }
+
+    private fun forbidden() = FdvException(ErrorCode.RATE_LIMITED, "ERROR: HTTP Error 403: Forbidden")
+
+    @Test
+    fun `a locked file does not hold back the others, also after a restart`() = runTest {
+        classification = ErrorCode.FILE_LOCKED
+        store.add(1, 2, 3, 4, platform = Platform.PIXELDRAIN)
+        val m = readyManager()
+        m.reconcileOnStartup()
+        m.start()
+        runCurrent()
+        engine.fail(1, forbidden())
+        runCurrent()
+        assertEquals(listOf("1"), classified)
+        assertEquals(ErrorCode.FILE_LOCKED, store.rows.getValue(1).errorCode)
+        assertEquals(listOf(1L, 2L, 3L), engine.started)
+        verify(exactly = 1) { notifier.notifyFailed(any(), ErrorCode.FILE_LOCKED) }
+        m.interruptAllForTimeout()
+
+        // A new manager on the same store stands for a restarted app.
+        val restarted = readyManager()
+        restarted.reconcileOnStartup()
+        restarted.resumeIfQueued()
+        runCurrent()
+        assertEquals(listOf(1L, 2L, 3L, 4L), engine.started)
+    }
+
+    @Test
+    fun `an unclear refusal counts as a limit`() = runTest {
+        store.add(1, 2, 3, platform = Platform.PIXELDRAIN)
+        val m = readyManager()
+        m.reconcileOnStartup()
+        m.start()
+        runCurrent()
+        engine.fail(1, forbidden())
+        runCurrent()
+        assertEquals(listOf("1"), classified)
+        assertEquals(ErrorCode.RATE_LIMITED, store.rows.getValue(1).errorCode)
+        assertEquals(DownloadStatus.QUEUED, store.status(3))
+    }
+
+    @Test
+    fun `http 429 and archives are not classified again`() = runTest {
+        classification = ErrorCode.FILE_LOCKED
+        store.add(1, platform = Platform.PIXELDRAIN)
+        store.addArchive(2, "Sample.zip", "ZIP", totalBytes = 4)
+        val m = readyManager()
+        m.reconcileOnStartup()
+        m.start()
+        runCurrent()
+        engine.fail(1, rateLimited())
+        archives.fail(2, FdvException(ErrorCode.RATE_LIMITED, "http=403 value=transfer_limit_exceeded"))
+        runCurrent()
+        assertTrue(classified.isEmpty())
+        assertEquals(ErrorCode.RATE_LIMITED, store.rows.getValue(1).errorCode)
+        assertEquals(ErrorCode.RATE_LIMITED, store.rows.getValue(2).errorCode)
     }
 
     @Test
@@ -839,6 +1010,18 @@ internal class FakeQueueStore : DownloadQueueStore {
         refresh()
     }
 
+    fun addArchive(id: Long, name: String, type: String, totalBytes: Long?) {
+        add(id, platform = Platform.PIXELDRAIN, choice = FormatChoice.Original)
+        rows[id] = rows.getValue(id).let { it.copy(item = it.item.copy(title = name, archiveType = type, totalBytes = totalBytes)) }
+    }
+
+    /** Rows whose saved link info was discarded, in order. */
+    val discarded = mutableListOf<Long>()
+
+    override suspend fun discardSavedInfo(id: Long) {
+        discarded += id
+    }
+
     fun status(id: Long) = rows.getValue(id).status
 
     /** Same effect as DownloadItemDao.requeue ("Retry"). */
@@ -918,6 +1101,37 @@ internal class FakeQueueStore : DownloadQueueStore {
         val found = rows.any { (id, row) -> id != excludingId && row.isBarrier() }
         if (barrierCheckDelayMs > 0) delay(barrierCheckDelayMs)
         return found
+    }
+}
+
+/** Each download suspends until the test calls [finish] or [fail]. */
+internal class FakeArchives : ArchiveDownloader {
+    data class Call(val url: String, val fileId: String, val expectedBytes: Long?, val dir: File)
+
+    val calls = mutableListOf<Call>()
+    val cancelled = mutableListOf<String>()
+    private val gates = mutableMapOf<String, CompletableDeferred<Result<File>>>()
+
+    private fun gate(id: String) = gates.getOrPut(id) { CompletableDeferred() }
+
+    fun finish(id: Long, file: File) {
+        file.writeText("data")
+        gate("$id").complete(Result.success(file))
+    }
+
+    fun fail(id: Long, error: Throwable) {
+        gate("$id").complete(Result.failure(error))
+    }
+
+    override fun download(url: String, fileId: String, expectedBytes: Long?, dir: File): Flow<EngineDownloadEvent> = flow {
+        calls += Call(url, fileId, expectedBytes, dir)
+        emit(EngineDownloadEvent.Progress(DownloadProgress(0.5f, 100, 1, 5, 10)))
+        try {
+            emit(EngineDownloadEvent.Finished(gate(fileId).await().getOrThrow()))
+        } catch (e: CancellationException) {
+            cancelled += fileId
+            throw e
+        }
     }
 }
 

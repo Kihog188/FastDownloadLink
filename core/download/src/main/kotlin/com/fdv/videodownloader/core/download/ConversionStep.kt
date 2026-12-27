@@ -1,6 +1,7 @@
 package com.fdv.videodownloader.core.download
 
 import com.fdv.videodownloader.core.data.log.ErrorLogStore
+import com.fdv.videodownloader.core.data.repository.UserPreferencesRepository
 import com.fdv.videodownloader.core.data.storage.StorageInfo
 import com.fdv.videodownloader.core.data.storage.TempFileStore
 import com.fdv.videodownloader.core.engine.convert.ConversionArgs
@@ -19,13 +20,20 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
  * Between "engine finished" and "save to MediaStore": converts a video the device cannot decode in hardware.
  *
- * - Audio choices (and Original files with an audio extension) are never probed.
+ * - Audio choices (and Original files with an audio extension) and archives are never probed.
+ * - The user can turn conversions off. The setting is read when a download finishes, again when its turn to
+ *   convert comes, and watched while ffmpeg runs: turning it off then stops ffmpeg and keeps the download.
  * - At most one ffmpeg runs app-wide; a second item waits in CONVERTING (indeterminate) for its turn. Free
  *   space is checked when the turn comes, right before ffmpeg starts.
  * - Every problem falls back to the downloaded file and is written to the local error log only: the item
@@ -37,13 +45,14 @@ class ConversionStep @Inject constructor(
     private val storage: StorageInfo,
     private val tempFiles: TempFileStore,
     private val errorLog: ErrorLogStore,
+    private val preferences: UserPreferencesRepository,
 ) {
 
     private val gate = Mutex()
 
     /**
      * Returns the file to publish for [item]: [finished] untouched, or the converted MP4 that replaced it in
-     * `done/` ([finished] is deleted first). Only CancellationException escapes.
+     * `done/` ([finished] is deleted once the conversion is complete). Only CancellationException escapes.
      *
      * @param onConverting called once the file is known to need a conversion (status CONVERTING).
      * @param onProgress conversion progress, null = indeterminate.
@@ -54,7 +63,8 @@ class ConversionStep @Inject constructor(
         onConverting: suspend () -> Unit,
         onProgress: (Float?) -> Unit,
     ): File {
-        if (!needsCheck(item.choice, finished)) return finished
+        if (item.isArchive || !needsCheck(item.choice, finished)) return finished
+        if (!isEnabled()) return finished
         val plan = converter.plan(finished)
         if (plan is ConversionPlan.Keep) {
             if (plan.reason in LOGGED_KEEP_REASONS) log(item, "convert skipped: ${plan.reason}, ${plan.detail.orEmpty()}")
@@ -64,6 +74,7 @@ class ConversionStep @Inject constructor(
         onConverting()
 
         return gate.withLock {
+            if (!isEnabled()) return@withLock finished // turned off while waiting for the turn
             // Checked once this item's turn comes: a conversion that ran meanwhile may have used the space.
             val need = plan.estimatedOutputBytes + ConversionArgs.FREE_SPACE_MARGIN_BYTES
             val free = storage.freeBytes()
@@ -76,6 +87,8 @@ class ConversionStep @Inject constructor(
         }
     }
 
+    private suspend fun isEnabled(): Boolean = preferences.preferences.first().autoConvert
+
     private suspend fun convert(
         item: DownloadItem,
         finished: File,
@@ -87,14 +100,7 @@ class ConversionStep @Inject constructor(
         tempFiles.clearConversion(id)
         try {
             val output = File(tempFiles.conversionDirFor(id), OUTPUT_NAME)
-            var converted: File? = null
-            converter.convert(plan, output).collect { event ->
-                when (event) {
-                    is ConversionEvent.Progress -> onProgress(event.fraction)
-                    is ConversionEvent.Finished -> converted = event.file
-                }
-            }
-            val result = converted ?: throw ConversionFailedException(null, emptyList(), "no output")
+            val result = convertWhileEnabled(plan, output, onProgress) ?: return finished
             // The source goes first so the peak usage is source + output, never source + output + gallery copy.
             finished.delete()
             return try {
@@ -117,6 +123,41 @@ class ConversionStep @Inject constructor(
         } finally {
             if (!keepConversionDir) tempFiles.clearConversion(id)
         }
+    }
+
+    /**
+     * Never touches the source, so a complete file exists whenever the setting changes.
+     * @return the converted file, or null when the setting was turned off meanwhile; ffmpeg has ended by then.
+     */
+    private suspend fun convertWhileEnabled(
+        plan: ConversionPlan.Convert,
+        output: File,
+        onProgress: (Float?) -> Unit,
+    ): File? = coroutineScope {
+        val work = async { runConverter(plan, output, onProgress) }
+        val off = async { preferences.preferences.first { !it.autoConvert } }
+        // Biased to the first clause: a conversion that is already complete wins.
+        select<File?> {
+            work.onAwait { file ->
+                off.cancel()
+                file
+            }
+            off.onAwait {
+                work.cancelAndJoin()
+                null
+            }
+        }
+    }
+
+    private suspend fun runConverter(plan: ConversionPlan.Convert, output: File, onProgress: (Float?) -> Unit): File {
+        var converted: File? = null
+        converter.convert(plan, output).collect { event ->
+            when (event) {
+                is ConversionEvent.Progress -> onProgress(event.fraction)
+                is ConversionEvent.Finished -> converted = event.file
+            }
+        }
+        return converted ?: throw ConversionFailedException(null, emptyList(), "no output")
     }
 
     private suspend fun log(item: DownloadItem, detail: String) {

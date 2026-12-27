@@ -2,23 +2,29 @@ package com.fdv.videodownloader.core.data.storage
 
 import android.app.RecoverableSecurityException
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
+import android.webkit.MimeTypeMap
 import androidx.annotation.RequiresApi
 import com.fdv.videodownloader.core.common.di.Dispatcher
 import com.fdv.videodownloader.core.common.di.FdvDispatchers
+import com.fdv.videodownloader.core.model.ArchiveNames
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
 import com.fdv.videodownloader.core.model.FormatChoice
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import javax.inject.Inject
 import java.io.InputStream
 import java.io.OutputStream
@@ -57,9 +63,25 @@ interface MediaStoreSaver {
      */
     suspend fun save(file: File, title: String, choice: FormatChoice, nameExt: String? = null): SavedMedia
 
+    /**
+     * Saves an archive as exactly [name] in Download/FastDL, or in the first numbered sub-folder without that
+     * name: the parts of a set only extract together under their own names. Only characters and lengths the file
+     * system does not allow are changed.
+     * @param type archive type ("ZIP", "RAR"...), for the MIME type used to open the file.
+     * @throws FdvException as [save].
+     */
+    suspend fun saveArchive(file: File, name: String, type: String): SavedMedia
+
     suspend fun exists(contentUri: String): Boolean
 
     suspend fun delete(contentUri: String): MediaDeleteResult
+
+    /**
+     * Android 10+: deletes entries of this app that were still being written when its process died. Published
+     * files and files of other apps are never touched. Call it only while nothing is being saved. Problems are
+     * ignored; what is left goes next time.
+     */
+    suspend fun deleteUnfinished()
 }
 
 class AndroidMediaStoreSaver @Inject constructor(
@@ -80,6 +102,24 @@ class AndroidMediaStoreSaver @Inject constructor(
         return withContext(ioDispatcher + NonCancellable) { saveInternal(file, title, choice, nameExt, callerJob) }
     }
 
+    /** [NonCancellable] for the same reason as [save]. */
+    override suspend fun saveArchive(file: File, name: String, type: String): SavedMedia {
+        val callerJob = coroutineContext[Job]
+        val storageName = ArchiveNames.storageName(name)
+        val mime = FileNames.archiveMimeType(type, ::systemMimeType)
+        return withContext(ioDispatcher + NonCancellable) {
+            mapErrors {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    saveArchiveScoped(file, storageName, mime, callerJob)
+                } else {
+                    saveArchiveLegacy(file, storageName, mime, callerJob)
+                }
+            }
+        }
+    }
+
+    private fun systemMimeType(ext: String): String? = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+
     private suspend fun saveInternal(
         file: File,
         title: String,
@@ -88,24 +128,102 @@ class AndroidMediaStoreSaver @Inject constructor(
         callerJob: Job?,
     ): SavedMedia {
         val (base, ext, mime, isAudio) = target(file, title, choice, nameExt)
-        return try {
+        return mapErrors {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 saveScoped(file, base, ext, mime, isAudio, callerJob)
             } else {
                 saveLegacy(file, base, ext, mime, isAudio, callerJob)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: FdvException) {
-            throw e
-        } catch (e: SecurityException) {
-            throw FdvException(ErrorCode.STORAGE_PERMISSION_DENIED, e.message, e)
-        } catch (e: IOException) {
-            val code = if (e.isNoSpace()) ErrorCode.NO_SPACE else ErrorCode.UNKNOWN
-            throw FdvException(code, "${e.javaClass.simpleName}: ${e.message}", e)
-        } catch (e: Exception) {
-            throw FdvException(ErrorCode.UNKNOWN, "${e.javaClass.simpleName}: ${e.message}", e)
         }
+    }
+
+    private inline fun mapErrors(block: () -> SavedMedia): SavedMedia = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: FdvException) {
+        throw e
+    } catch (e: SecurityException) {
+        throw FdvException(ErrorCode.STORAGE_PERMISSION_DENIED, e.message, e)
+    } catch (e: IOException) {
+        val code = if (e.isNoSpace()) ErrorCode.NO_SPACE else ErrorCode.UNKNOWN
+        throw FdvException(code, "${e.javaClass.simpleName}: ${e.message}", e)
+    } catch (e: Exception) {
+        throw FdvException(ErrorCode.UNKNOWN, "${e.javaClass.simpleName}: ${e.message}", e)
+    }
+
+    /**
+     * Files of other apps are invisible to queries, so a taken name only shows after the insert: the system then
+     * stores "<name> (n)<ext>", and the next folder is tried.
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun saveArchiveScoped(file: File, name: String, mime: String, callerJob: Job?): SavedMedia {
+        val (uri, folderIndex) = insertArchive(name)
+        try {
+            val out = resolver.openOutputStream(uri) ?: throw IOException("openOutputStream returned null")
+            out.use { stream -> file.inputStream().use { copyCancellable(it, stream, callerJob) } }
+            callerJob?.ensureActive() // last point where a cancel still wins; after this the file is published
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        } catch (t: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw t
+        }
+        return SavedMedia(uri.toString(), correctName(uri, name, folderIndex), mime, file.length())
+    }
+
+    /** @return the pending entry and its index in [FileNames.numberedFolders]. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun insertArchive(name: String): Pair<Uri, Int> {
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        // A type that does not belong to the last extension makes the system append another extension.
+        val insertMime = systemMimeType(name.substringAfterLast('.', "").lowercase(Locale.ROOT)) ?: FileNames.BINARY_MIME
+        FileNames.numberedFolders.forEachIndexed { index, folder ->
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, insertMime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, archivePath(folder))
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(collection, values) ?: throw IOException("MediaStore insert returned null")
+            if (!FileNames.isNumberedCopy(name, queryDisplayName(uri) ?: name)) return uri to index
+            resolver.delete(uri, null, null)
+        }
+        throw IOException("no folder left without this file name")
+    }
+
+    /**
+     * The name can still change when the entry is published: another file took it meanwhile, or it was cut while
+     * a pending prefix made it longer. The file is already saved, so a failed correction keeps the actual name.
+     * @return the final name.
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun correctName(uri: Uri, name: String, folderIndex: Int): String {
+        val actual = queryDisplayName(uri) ?: return name
+        return FileNames.restoreName(name, actual, folderIndex) { folder ->
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, archivePath(folder))
+            }
+            runCatching { resolver.update(uri, values, null, null) }
+            queryDisplayName(uri)
+        }
+    }
+
+    private fun archivePath(folder: String): String =
+        "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER/" + if (folder.isEmpty()) "" else "$folder/"
+
+    @Suppress("DEPRECATION")
+    private suspend fun saveArchiveLegacy(file: File, name: String, mime: String, callerJob: Job?): SavedMedia {
+        val root = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), FOLDER)
+        val target = copyLegacy(file, root, callerJob) {
+            val dir = FileNames.numberedFolders.map { if (it.isEmpty()) root else File(root, it) }
+                .firstOrNull { !File(it, name).exists() }
+                ?: throw IOException("no folder left without this file name")
+            if (!dir.exists() && !dir.mkdirs()) throw IOException("Cannot create $dir")
+            File(dir, name)
+        }
+        val uri = publishLegacy(target, mime, MediaStore.Files.getContentUri("external"))
+        return SavedMedia(uri.toString(), target.name, mime, target.length())
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -173,26 +291,36 @@ class AndroidMediaStoreSaver @Inject constructor(
             if (isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES,
         )
         val dir = File(publicDir, FOLDER)
+        val target = copyLegacy(file, dir, callerJob) {
+            File(dir, FileNames.unique(base, ext) { File(dir, it).exists() })
+        }
+        val collection = if (isAudio) MediaStore.Audio.Media.EXTERNAL_CONTENT_URI else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val uri = publishLegacy(target, mime, collection)
+        return SavedMedia(uri.toString(), target.name, mime, target.length())
+    }
+
+    /** Copies [file] to a hidden part file in [dir], then renames it to [chooseTarget], asked only at that point. */
+    private fun copyLegacy(file: File, dir: File, callerJob: Job?, chooseTarget: () -> File): File {
         if (!dir.exists() && !dir.mkdirs()) throw IOException("Cannot create $dir")
         deleteStaleParts(dir, System.currentTimeMillis())
         val part = File(dir, "$PART_PREFIX${System.nanoTime()}$PART_SUFFIX")
-        val target: File
         try {
             file.inputStream().use { input -> part.outputStream().use { copyCancellable(input, it, callerJob) } }
             callerJob?.ensureActive()
-            target = File(dir, FileNames.unique(base, ext) { File(dir, it).exists() })
+            val target = chooseTarget()
             if (!part.renameTo(target)) throw IOException("Cannot rename part file to ${target.name}")
+            return target
         } catch (t: Throwable) {
             part.delete()
             throw t
         }
-        val uri = (withTimeoutOrNull(SCAN_TIMEOUT_MS) { scan(target, mime) }) ?: queryUriByPath(target, isAudio)
-            ?: run {
-                target.delete()
-                throw IOException("MediaScanner returned no uri")
-            }
-        return SavedMedia(uri.toString(), target.name, mime, target.length())
     }
+
+    private suspend fun publishLegacy(target: File, mime: String, collection: Uri): Uri =
+        withTimeoutOrNull(SCAN_TIMEOUT_MS) { scan(target, mime) } ?: queryUriByPath(target, collection) ?: run {
+            target.delete()
+            throw IOException("MediaScanner returned no uri")
+        }
 
     private suspend fun scan(file: File, mime: String): Uri? = suspendCancellableCoroutine { cont ->
         MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mime)) { _, uri ->
@@ -201,8 +329,7 @@ class AndroidMediaStoreSaver @Inject constructor(
     }
 
     @Suppress("DEPRECATION")
-    private fun queryUriByPath(file: File, isAudio: Boolean): Uri? {
-        val collection = if (isAudio) MediaStore.Audio.Media.EXTERNAL_CONTENT_URI else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    private fun queryUriByPath(file: File, collection: Uri): Uri? {
         return resolver.query(
             collection,
             arrayOf(MediaStore.MediaColumns._ID),
@@ -234,6 +361,7 @@ class AndroidMediaStoreSaver @Inject constructor(
     override suspend fun delete(contentUri: String): MediaDeleteResult = withContext(ioDispatcher) {
         val uri = Uri.parse(contentUri)
         try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && !deleteFileOf(uri)) return@withContext MediaDeleteResult.Failed
             resolver.delete(uri, null, null)
             // 0 rows: already gone, which is what the user asked for.
             MediaDeleteResult.Deleted
@@ -244,10 +372,62 @@ class AndroidMediaStoreSaver @Inject constructor(
         }
     }
 
+    override suspend fun deleteUnfinished() = withContext(ioDispatcher) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext
+        val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
+        listOf(
+            MediaStore.Video.Media.getContentUri(volume) to Environment.DIRECTORY_MOVIES,
+            MediaStore.Audio.Media.getContentUri(volume) to Environment.DIRECTORY_MUSIC,
+            MediaStore.Downloads.getContentUri(volume) to Environment.DIRECTORY_DOWNLOADS,
+        ).forEach { (collection, directory) ->
+            runCatching { unfinishedIds(collection, directory) }.onFailure(::logCleanup).getOrDefault(emptyList()).forEach { id ->
+                // One at a time: an entry that cannot be deleted must not protect the others.
+                runCatching { resolver.delete(ContentUris.withAppendedId(collection, id), null, null) }.onFailure(::logCleanup)
+            }
+        }
+    }
+
+    private fun logCleanup(e: Throwable) {
+        Log.w(TAG, "removing unfinished files failed: ${e.javaClass.simpleName}")
+    }
+
+    /** Queries leave out pending entries unless told otherwise. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun unfinishedIds(collection: Uri, directory: String): List<Long> {
+        val projection = arrayOf(MediaStore.MediaColumns._ID)
+        val args = unfinishedArgs(context.packageName, directory)
+        val cursor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val query = Bundle().apply {
+                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, UNFINISHED_SELECTION)
+                putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
+                putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_ONLY)
+            }
+            resolver.query(collection, projection, query, null)
+        } else {
+            @Suppress("DEPRECATION")
+            resolver.query(MediaStore.setIncludePending(collection), projection, UNFINISHED_SELECTION, args, null)
+        }
+        return cursor?.use { buildList { while (it.moveToNext()) add(it.getLong(0)) } }.orEmpty()
+    }
+
+    /**
+     * Android 8-9: deleting the entry of a file that is not media may leave the file itself behind.
+     * @return false when the file is still there.
+     */
+    @Suppress("DEPRECATION")
+    private fun deleteFileOf(uri: Uri): Boolean {
+        val path = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: return true
+        val file = File(path)
+        return file.delete() || !file.exists()
+    }
+
     /** Android 10: RecoverableSecurityException; Android 11+: createDeleteRequest. */
     private fun consentFor(uri: Uri, e: SecurityException): IntentSender? = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
-            MediaStore.createDeleteRequest(resolver, listOf(uri)).intentSender
+            // Some versions refuse entries that are not media.
+            runCatching { MediaStore.createDeleteRequest(resolver, listOf(uri)).intentSender }.getOrNull()
         Build.VERSION.SDK_INT == Build.VERSION_CODES.Q && e is RecoverableSecurityException ->
             e.userAction.actionIntent.intentSender
         else -> null
@@ -265,20 +445,24 @@ class AndroidMediaStoreSaver @Inject constructor(
         output.flush()
     }
 
-    private fun IOException.isNoSpace(): Boolean {
-        val text = generateSequence<Throwable>(this) { it.cause }.joinToString(" ") { it.message.orEmpty() }
-        return text.contains("ENOSPC") || text.contains("No space left", ignoreCase = true)
-    }
-
     companion object {
         /**
-         * Sub-folder of Movies/ and Music/ (both the MediaStore RELATIVE_PATH on Android 10+ and the direct file
+         * Sub-folder of Movies/, Music/ and Download/ (both the MediaStore RELATIVE_PATH on Android 10+ and the direct file
          * path on Android 8-9). Do not rename after release:
          * MediaStore would show two albums and files already saved would stay in the old folder.
          */
         const val FOLDER = "FastDL"
         private const val COPY_BUFFER = 1 shl 20
         private const val SCAN_TIMEOUT_MS = 10_000L
+        private const val TAG = "MediaStoreSaver"
+
+        /** [unfinishedArgs] fills the placeholders. The path also matches the numbered sub-folders. */
+        internal const val UNFINISHED_SELECTION =
+            "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.MediaColumns.IS_PENDING} = 1" +
+                " AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+
+        internal fun unfinishedArgs(packageName: String, directory: String): Array<String> =
+            arrayOf(packageName, "$directory/$FOLDER/%")
 
         /** Name (without " (n)"), extension, MIME type and collection of the entry [file] is saved as. */
         internal data class Target(val base: String, val ext: String, val mime: String, val isAudio: Boolean)

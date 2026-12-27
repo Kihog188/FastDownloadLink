@@ -2,6 +2,8 @@ package com.fdv.videodownloader.core.data.queue
 
 import com.fdv.videodownloader.core.data.mapper.asModel
 import com.fdv.videodownloader.core.data.mapper.toEnumOrNull
+import com.fdv.videodownloader.core.data.repository.SavedInfoCleaner
+import com.fdv.videodownloader.core.data.storage.MediaStoreSaver
 import com.fdv.videodownloader.core.data.storage.SavedMedia
 import com.fdv.videodownloader.core.data.storage.TempFileStore
 import com.fdv.videodownloader.core.database.dao.DownloadItemDao
@@ -26,7 +28,8 @@ data class QueuedDownload(
  * All transitions are conditional on the current status; Boolean results tell whether they applied.
  */
 interface DownloadQueueStore {
-    /** Startup: running rows (DOWNLOADING/PROCESSING/CONVERTING) -> INTERRUPTED, then sweep orphan temp dirs. */
+    /** Startup: running rows (DOWNLOADING/PROCESSING/CONVERTING) -> INTERRUPTED, then sweep orphan temp dirs and
+     *  half-written files in shared storage. */
     suspend fun reconcileAfterProcessStart(now: Long)
 
     /** Oldest QUEUED row that is not held back by a rate-limited Pixeldrain row. */
@@ -44,8 +47,12 @@ interface DownloadQueueStore {
     suspend fun markFailed(id: Long, code: ErrorCode, detail: String?): Boolean
     suspend fun cancelIfQueued(id: Long): Boolean
     suspend fun markCanceled(id: Long): Boolean
+    /** Also discards the saved link info of the canceled rows. */
     suspend fun cancelAllQueued()
     suspend fun markInterrupted(id: Long): Boolean
+    /** Deletes what the preview saved for the link of a finished or canceled row, unless another row needs it. */
+    suspend fun discardSavedInfo(id: Long)
+
     /** A QUEUED row exists that is not held back. */
     suspend fun hasRunnableQueued(): Boolean
 
@@ -60,6 +67,8 @@ interface DownloadQueueStore {
 class RoomDownloadQueueStore @Inject constructor(
     private val dao: DownloadItemDao,
     private val tempFiles: TempFileStore,
+    private val savedInfo: SavedInfoCleaner,
+    private val saver: MediaStoreSaver,
 ) : DownloadQueueStore {
 
     override suspend fun reconcileAfterProcessStart(now: Long) {
@@ -68,6 +77,7 @@ class RoomDownloadQueueStore @Inject constructor(
             row.id to (row.status.toEnumOrNull<DownloadStatus>() ?: DownloadStatus.FAILED)
         }
         tempFiles.sweep(statuses, now)
+        saver.deleteUnfinished()
     }
 
     override suspend fun nextQueued(): QueuedDownload? =
@@ -98,7 +108,13 @@ class RoomDownloadQueueStore @Inject constructor(
     override suspend fun markCanceled(id: Long): Boolean = dao.markCanceled(id) > 0
 
     override suspend fun cancelAllQueued() {
+        val urls = dao.getQueuedUrls()
         dao.cancelAllQueued()
+        urls.forEach { savedInfo.discard(it, NO_ROW) }
+    }
+
+    override suspend fun discardSavedInfo(id: Long) {
+        dao.get(id)?.let { savedInfo.discard(it.normalizedUrl, id) }
     }
 
     override suspend fun markInterrupted(id: Long): Boolean = dao.markInterrupted(id) > 0
@@ -111,5 +127,8 @@ class RoomDownloadQueueStore @Inject constructor(
 
     private companion object {
         const val MAX_DETAIL = 2_048
+
+        /** Ids start at 1: every row counts. */
+        const val NO_ROW = 0L
     }
 }

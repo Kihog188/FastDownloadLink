@@ -76,7 +76,9 @@ object YtDlpInfoParser {
     fun parse(output: String): YtDlpInfoJson = try {
         json.decodeFromString(YtDlpInfoJson.serializer(), jsonDocument(output))
     } catch (e: Exception) {
-        throw FdvException(ErrorCode.UNKNOWN, "Unable to parse yt-dlp JSON: ${e.message}", e)
+        // The rest of the message quotes the document, which is full of media URLs.
+        val reason = e.message?.substringBefore("JSON input:")?.trim()
+        throw FdvException(ErrorCode.UNKNOWN, "Unable to parse yt-dlp JSON: $reason", e)
     }
 
     /**
@@ -84,7 +86,7 @@ object YtDlpInfoParser {
      * Start at the first line that opens an object and keep everything after it: taking only the *last*
      * line starting with `{` would pick a nested object when the document is pretty-printed.
      */
-    private fun jsonDocument(output: String): String {
+    internal fun jsonDocument(output: String): String {
         val lines = output.lines()
         val start = lines.indexOfFirst { it.trimStart().startsWith("{") }
         return if (start < 0) output else lines.subList(start, lines.size).joinToString("\n")

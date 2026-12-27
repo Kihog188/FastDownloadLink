@@ -8,8 +8,12 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import com.fdv.videodownloader.core.common.di.ApplicationScope
 import com.fdv.videodownloader.core.common.di.Dispatcher
 import com.fdv.videodownloader.core.common.di.FdvDispatchers
+import com.fdv.videodownloader.core.data.archive.ArchiveDownloader
+import com.fdv.videodownloader.core.data.archive.PixeldrainArchiveDownloader
 import com.fdv.videodownloader.core.data.network.AndroidNetworkStatus
 import com.fdv.videodownloader.core.data.network.NetworkStatus
+import com.fdv.videodownloader.core.data.pixeldrain.ApiPixeldrainLimitClassifier
+import com.fdv.videodownloader.core.data.pixeldrain.PixeldrainLimitClassifier
 import com.fdv.videodownloader.core.data.prefs.UserPreferencesDataSource
 import com.fdv.videodownloader.core.data.queue.DownloadQueueStore
 import com.fdv.videodownloader.core.data.queue.RoomDownloadQueueStore
@@ -70,6 +74,12 @@ abstract class DataModule {
 
     @Binds
     abstract fun bindStorageInfo(impl: StatFsStorageInfo): StorageInfo
+
+    @Binds
+    abstract fun bindArchiveDownloader(impl: PixeldrainArchiveDownloader): ArchiveDownloader
+
+    @Binds
+    abstract fun bindPixeldrainLimitClassifier(impl: ApiPixeldrainLimitClassifier): PixeldrainLimitClassifier
 
     companion object {
         @Provides

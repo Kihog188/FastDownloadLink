@@ -10,12 +10,16 @@ enum class SelectAllState { OFF, INDETERMINATE, ON }
 @Immutable
 data class PickerFileUi(
     val id: String,
-    /** File name without extension. */
+    /** File name without extension; the full name for an archive. */
     val title: String,
     val sizeBytes: Long?,
     /** A COMPLETED row with the same file id exists and its file was not found missing. */
     val downloaded: Boolean,
     val selected: Boolean,
+    /** The title has no line limit, so the part number at its end stays visible. */
+    val isArchive: Boolean = false,
+    /** false: value line "<size> · Unavailable" (replaces "Downloaded"), checkbox off and disabled. */
+    val available: Boolean = true,
 )
 
 @Immutable
@@ -28,8 +32,9 @@ data class FilePickerUiState(
     /** Insert in progress: the button ignores taps, no spinner. */
     val adding: Boolean = false,
 ) {
-    val totalCount: Int get() = files.size
-    val selectedCount: Int get() = files.count { it.selected }
+    /** The counts and [selectAll] leave out files that cannot be downloaded. */
+    val totalCount: Int get() = files.count { it.available }
+    val selectedCount: Int get() = files.count { it.available && it.selected }
     val selectAll: SelectAllState
         get() = when (selectedCount) {
             0 -> SelectAllState.OFF
@@ -40,6 +45,7 @@ data class FilePickerUiState(
 }
 
 sealed interface FilePickerEvent {
+    /** Ignored for a file that is not available. */
     data class ToggleFile(val id: String) : FilePickerEvent
 
     /** OFF / INDETERMINATE -> select all; ON -> clear all. */

@@ -6,7 +6,7 @@ import com.fdv.videodownloader.core.model.MediaList
 
 interface MediaInfoRepository {
     /**
-     * Engine targets: `yt-dlp -J`, 30 s once the engine is READY. Pixeldrain targets: public API, 30 s.
+     * Engine targets: `yt-dlp -J`; the engine sets the limit, counted from READY. Pixeldrain targets: public API, 30 s.
      * @throws com.fdv.videodownloader.core.model.FdvException
      */
     suspend fun fetch(target: LinkTarget): LinkContent

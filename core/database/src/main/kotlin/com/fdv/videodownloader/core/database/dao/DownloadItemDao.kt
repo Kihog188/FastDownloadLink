@@ -118,6 +118,16 @@ interface DownloadItemDao {
     @Query("UPDATE download_items SET status = 'CANCELED' WHERE status = 'QUEUED'")
     suspend fun cancelAllQueued(): Int
 
+    @Query("SELECT DISTINCT normalized_url FROM download_items WHERE status = 'QUEUED'")
+    suspend fun getQueuedUrls(): List<String>
+
+    /** Whether a row other than [id] may still download [url]: waiting, running, or stopped but retryable. */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM download_items WHERE normalized_url = :url AND id != :id " +
+            "AND status NOT IN ('COMPLETED','CANCELED'))",
+    )
+    suspend fun hasOtherUnfinished(url: String, id: Long): Boolean
+
     @Query("UPDATE download_items SET status = 'INTERRUPTED' WHERE id = :id AND status IN $RUNNING")
     suspend fun markInterrupted(id: Long): Int
 

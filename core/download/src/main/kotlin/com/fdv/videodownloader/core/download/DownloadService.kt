@@ -8,6 +8,7 @@ import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.fdv.videodownloader.core.common.di.ApplicationScope
+import com.fdv.videodownloader.core.common.locale.AppLanguageController
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -17,6 +18,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -53,6 +56,8 @@ class DownloadService : Service() {
     @Inject lateinit var notifier: DownloadNotifier
 
     @Inject lateinit var locks: DownloadLocks
+
+    @Inject lateinit var language: AppLanguageController
 
     @Inject @ApplicationScope
     lateinit var appScope: CoroutineScope
@@ -98,12 +103,12 @@ class DownloadService : Service() {
     }
 
     private fun observe() {
-        // Ongoing notification, at most once per second. StateFlow is conflated, so values emitted
-        // during the delay collapse into the latest one. Restarted when the service is started again after
+        // Ongoing notification, at most once per second: values emitted during the delay collapse into the latest
+        // one. A language change also posts it again, even when the progress stands still. Restarted when the service is started again after
         // leaveForeground() but before onDestroy().
         if (notificationJob == null) {
             notificationJob = serviceScope.launch {
-                manager.runningDownloads.collect { running ->
+                combine(manager.runningDownloads, language.effectiveTag) { running, _ -> running }.conflate().collect { running ->
                     notifier.updateOngoing(running.values)
                     delay(NOTIFICATION_INTERVAL_MS)
                 }

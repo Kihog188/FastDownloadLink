@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,14 +19,18 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.fdv.videodownloader.core.common.ui.Formatters
 import com.fdv.videodownloader.core.designsystem.theme.FdvTheme
 import com.fdv.videodownloader.feature.home.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -169,6 +174,56 @@ class FilePickerScreenTest {
         compose.onNodeWithTag(FilePickerTestTags.file("f1"))
             .assertTextContains(Formatters.formatBytes(163_000_000, locale))
             .assertContentDescriptionEquals("01.01 Sample clip (A), ${Formatters.formatBytes(163_000_000, locale)}")
+    }
+
+    @Test
+    fun unavailableRow_ignoresTaps_andIsLeftOutOfTheCount() {
+        val locked = PickerFileUi(
+            "f4", "Sample files.part2.rar", 2_100_000_000,
+            downloaded = true, selected = false, isArchive = true, available = false,
+        )
+        showInteractive(opened.copy(files = files + locked))
+        val size = Formatters.formatBytes(2_100_000_000, locale)
+        val unavailable = str(R.string.home_picker_unavailable)
+        compose.onNodeWithTag(FilePickerTestTags.file("f4"))
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assertIsOff()
+            // Replaces "Downloaded".
+            .assertTextContains("$size · $unavailable")
+            .assertContentDescriptionEquals("Sample files.part2.rar, $size, $unavailable")
+            .performClick()
+        assertTrue(events.isEmpty())
+
+        compose.onNodeWithTag(FilePickerTestTags.SELECT_ALL).assertTextContains("0/3").performClick().assertTextContains("3/3")
+        selectAllHasState(ToggleableState.On)
+        compose.onNodeWithTag(FilePickerTestTags.file("f4")).assertIsOff()
+    }
+
+    @Test
+    fun archiveName_isNeverCut_videoNameIsTwoLines() {
+        val longName = "Sample files with a long descriptive name ".repeat(6)
+        show(
+            opened.copy(
+                files = listOf(
+                    PickerFileUi("v", longName + "video", 1_000_000, downloaded = false, selected = false),
+                    PickerFileUi("a", longName + "part02.rar", 1_000_000, downloaded = false, selected = false, isArchive = true),
+                ),
+            ),
+        )
+        val video = textLayout(longName + "video")
+        assertEquals(2, video.lineCount)
+        assertTrue(video.isLineEllipsized(1))
+        val archive = textLayout(longName + "part02.rar")
+        assertTrue(archive.lineCount > 2)
+        assertFalse(archive.hasVisualOverflow)
+    }
+
+    private fun textLayout(text: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        return results.first()
     }
 
     @Test

@@ -57,6 +57,9 @@ internal fun FormatSheetContent(
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
         ) {
+            state.fileOption?.let { option ->
+                OptionRow(option, state, onEvent, locale)
+            }
             if (state.videoOptions.isNotEmpty()) {
                 FdvGroupTitle(text = stringResource(R.string.home_format_group_video))
                 state.videoOptions.forEach { option ->
@@ -145,6 +148,22 @@ private val sampleOriginalAudioSheet = FormatSheetState(
     audioOptions = listOf(FormatOption(FormatChoice.Original, 8_200_000)),
     selected = FormatChoice.Original,
 )
+
+/** Archive: one row, no group title. */
+private val sampleArchiveSheet = FormatSheetState(
+    videoOptions = emptyList(),
+    audioOptions = emptyList(),
+    selected = FormatChoice.Original,
+    fileOption = FormatOption(FormatChoice.Original, 1_800_000_000),
+)
+
+@FdvPreviews
+@Composable
+private fun FormatSheetArchivePreview() = FdvPreviewSurface {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        FormatSheetContent(state = sampleArchiveSheet, onEvent = {})
+    }
+}
 
 @FdvPreviews
 @Composable

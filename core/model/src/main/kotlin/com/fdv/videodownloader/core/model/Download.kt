@@ -43,7 +43,13 @@ data class DownloadItem(
     val createdAt: Long,
     val startedAt: Long?,
     val completedAt: Long?,
-)
+    /** Setting at the time the row was added; later changes of the setting do not affect it. */
+    val videoContainer: VideoContainer = VideoContainer.MP4,
+    /** "ZIP", "RAR"...; null = video/audio. For an archive, [title] is the full original file name. */
+    val archiveType: String? = null,
+) {
+    val isArchive: Boolean get() = archiveType != null
+}
 
 /** Live, in-memory progress of a running download. */
 data class DownloadProgress(

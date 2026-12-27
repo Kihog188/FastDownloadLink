@@ -2,6 +2,36 @@
 
 All notable changes to this project are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-27
+
+### Tiếng Việt
+
+- Sửa lỗi: link YouTube báo "Hết thời gian chờ" ở bước xem trước. Link YouTube tải được trở lại và nhanh hơn.
+- Chọn ngôn ngữ của app trong Cài đặt: theo hệ thống, Tiếng Việt hoặc English.
+- Chọn định dạng video khi tải: MP4 hoặc MKV.
+- Tải file nén từ Pixeldrain (zip, rar, 7z…), cả file riêng lẻ lẫn trong danh sách. File được lưu trong `Download/FastDL`, giữ nguyên tên để giải nén được bộ nhiều phần.
+- Bấm tải sau khi xem trước bắt đầu nhanh hơn.
+- Thêm công tắc trong Cài đặt để bật hoặc tắt việc tự chuyển đổi video máy không phát được.
+- Một file Pixeldrain bị chặn không còn làm dừng các file Pixeldrain khác trong hàng đợi.
+- Kiểm tra dung lượng trống trước khi tải.
+
+Ghi chú:
+- Cài đè lên 1.1.1 giữ nguyên lịch sử, hàng đợi và lựa chọn gần nhất. Không thêm quyền mới.
+
+### English
+
+- Fixed: previews of YouTube links ended in "Timed out". YouTube links load again, and faster.
+- Choose the app language in Settings: system default, Tiếng Việt or English.
+- Choose the video format for downloads: MP4 or MKV.
+- Download archives from Pixeldrain (zip, rar, 7z…), as single files or from a list. They are saved in `Download/FastDL` under their original names, so multi-part sets can be extracted.
+- Downloads start faster after the preview.
+- New switch in Settings to turn the automatic conversion of videos your phone can't play on or off.
+- One blocked Pixeldrain file no longer stops the other Pixeldrain files in the queue.
+- Free space is checked before downloading.
+
+Notes:
+- Installing over 1.1.1 keeps the history, the queue and the last format choice. No new permissions.
+
 ## [1.1.1] - 2026-12-24
 
 ### Tiếng Việt

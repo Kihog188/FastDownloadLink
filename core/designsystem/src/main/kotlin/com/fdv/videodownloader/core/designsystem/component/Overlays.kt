@@ -11,17 +11,27 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fdv.videodownloader.core.designsystem.theme.FdvSize
 import com.fdv.videodownloader.core.designsystem.theme.FdvSpacing
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /**
  * Dialog: `surfaceContainerHigh`, 28dp corners, no icon, flat. Prefer no title when the
@@ -66,22 +76,60 @@ fun FdvDialogText(text: String, modifier: Modifier = Modifier) {
     Text(text = text, style = MaterialTheme.typography.bodyLarge, modifier = modifier)
 }
 
+private const val HIDE_RETRY_MILLIS = 50L
+
+/** Closes an [FdvSheet] from code. Keep the sheet in the composition until [hide] returns. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Stable
+class FdvSheetState internal constructor(internal val material: SheetState) {
+
+    /** Closed, or on its way down. */
+    val isHiddenOrHiding: Boolean get() = material.targetValue == SheetValue.Hidden
+
+    /** Slides the sheet down and returns once it is out of sight. */
+    suspend fun hide() {
+        // The current value stays Hidden until the opening animation ends, so the target counts as well.
+        while (material.isVisible || material.targetValue != SheetValue.Hidden) {
+            try {
+                material.hide()
+                return
+            } catch (_: CancellationException) {
+                // Either this coroutine was canceled, or a drag or another tap took over the sheet: then try again.
+                currentCoroutineContext().ensureActive()
+                delay(HIDE_RETRY_MILLIS)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberFdvSheetState(): FdvSheetState {
+    val material = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    return remember(material) { FdvSheetState(material) }
+}
+
 /**
  * Modal bottom sheet: `surfaceContainerLow`, 28dp top corners, 32% scrim, default drag
  * handle, height follows content. Always opened fully expanded. Default content insets keep the content above
  * the gesture area.
+ *
+ * [paneTitle] is what accessibility services announce when the sheet opens; null = the generic Material name.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FdvSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    state: FdvSheetState = rememberFdvSheetState(),
+    paneTitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        modifier = modifier,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // Same layout node as the sheet surface, where the outer value wins over the Material one.
+        modifier = if (paneTitle != null) modifier.semantics { this.paneTitle = paneTitle } else modifier,
+        sheetState = state.material,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 0.dp,
         content = content,

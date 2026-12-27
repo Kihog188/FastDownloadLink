@@ -19,6 +19,10 @@ data class MediaInfo(
     val canonicalUrl: String? = null,
     /** Handed to the engine instead of the normalized link. */
     val engineUrl: String? = null,
+    /** "ZIP", "RAR"...; null = video/audio. For an archive, [title] is the full original file name. */
+    val archiveType: String? = null,
+    /** false: listed but cannot be downloaded (archives only). */
+    val available: Boolean = true,
 )
 
 data class MediaFormat(

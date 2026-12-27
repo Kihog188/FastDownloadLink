@@ -188,11 +188,13 @@ class DownloadsViewModelTest {
         assertEquals(InlineAction.RETRY, action(DownloadStatus.FAILED, ErrorCode.TIMEOUT))
         assertEquals(InlineAction.RETRY, action(DownloadStatus.FAILED, ErrorCode.POSTPROCESS_ERROR))
         assertEquals(InlineAction.RETRY, action(DownloadStatus.FAILED, ErrorCode.UNKNOWN))
+        assertEquals(InlineAction.RETRY, action(DownloadStatus.FAILED, ErrorCode.NO_SPACE))
+        assertEquals(InlineAction.RETRY, action(DownloadStatus.FAILED, ErrorCode.FILE_LOCKED))
         assertEquals(InlineAction.RETRY, action(DownloadStatus.FAILED, null))
         // No retry for codes that would fail the same way.
         listOf(
             ErrorCode.LOGIN_REQUIRED, ErrorCode.PRIVATE_OR_REMOVED, ErrorCode.GEO_BLOCKED, ErrorCode.DRM_PROTECTED,
-            ErrorCode.LIVE_NOT_SUPPORTED, ErrorCode.UNSUPPORTED_URL, ErrorCode.NO_SPACE,
+            ErrorCode.LIVE_NOT_SUPPORTED, ErrorCode.UNSUPPORTED_URL,
         ).forEach { assertNull(it.name, action(DownloadStatus.FAILED, it)) }
         assertEquals(InlineAction.UPDATE_ENGINE, action(DownloadStatus.FAILED, ErrorCode.EXTRACTOR_ERROR))
         assertEquals(
@@ -428,4 +430,16 @@ class DownloadsViewModelTest {
         startedAt = null,
         completedAt = completedAt,
     )
+
+    @Test
+    fun `archive type reaches the active and completed rows`() = runTest {
+        active.value = listOf(ActiveDownload(item(1, DownloadStatus.QUEUED).copy(archiveType = "7Z"), null))
+        completed.value = listOf(
+            item(2, DownloadStatus.COMPLETED, completedAt = now.toEpochMilli()).copy(archiveType = "ZIP"),
+            item(3, DownloadStatus.COMPLETED, completedAt = now.toEpochMilli()),
+        )
+        val state = viewModel().state
+        assertEquals("7Z", state.active.single().archiveType)
+        assertEquals(listOf("ZIP", null), state.completedGroups.single().items.map { it.archiveType })
+    }
 }

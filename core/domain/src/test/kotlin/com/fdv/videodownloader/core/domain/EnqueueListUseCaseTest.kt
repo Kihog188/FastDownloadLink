@@ -3,7 +3,10 @@ package com.fdv.videodownloader.core.domain
 import com.fdv.videodownloader.core.data.log.ErrorLogStore
 import com.fdv.videodownloader.core.data.repository.DownloadRepository
 import com.fdv.videodownloader.core.data.repository.NewDownload
+import com.fdv.videodownloader.core.data.repository.UserPreferences
+import com.fdv.videodownloader.core.data.repository.UserPreferencesRepository
 import com.fdv.videodownloader.core.data.scheduler.DownloadScheduler
+import com.fdv.videodownloader.core.data.storage.SpaceNeed
 import com.fdv.videodownloader.core.data.storage.StorageInfo
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
@@ -16,6 +19,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -31,17 +36,28 @@ class EnqueueListUseCaseTest {
     )
 
     private val repository = mockk<DownloadRepository>(relaxed = true)
-    private val storage = mockk<StorageInfo>()
+    private val settings = MutableStateFlow(UserPreferences(null, false, false, maxConcurrentDownloads = 2))
+    private val preferences = mockk<UserPreferencesRepository> { every { preferences } returns settings }
+    private var free = Long.MAX_VALUE
+    private val storage = object : StorageInfo {
+        override fun freeBytes() = free
+        override fun fits(need: SpaceNeed) = need.fitsIn(free, free, sameVolume = true)
+    }
     private val scheduler = mockk<DownloadScheduler>(relaxed = true)
     private val errorLog = mockk<ErrorLogStore>(relaxed = true)
-    private val enqueue = EnqueueListUseCase(repository, storage, scheduler, errorLog)
+    private val enqueue = EnqueueListUseCase(repository, preferences, storage, scheduler, errorLog)
 
     @Test
-    fun `precheck compares the sum of known sizes with free space`() = runTest {
-        every { storage.freeBytes() } returns 300
-        assertNull(enqueue.precheck(listOf(file("a", 100), file("b", 200))))
-        assertEquals(EnqueueListResult.NotEnoughSpace, enqueue.precheck(listOf(file("a", 100), file("b", 201))))
+    fun `precheck needs the total plus the largest files that run together`() = runTest {
+        val four = listOf(file("a", 100), file("b", 100), file("c", 100), file("d", 100))
+        free = 600
+        assertNull(enqueue.precheck(four))
+        free = 599
+        assertEquals(EnqueueListResult.NotEnoughSpace, enqueue.precheck(four))
+        settings.update { it.copy(maxConcurrentDownloads = 1) }
+        assertNull(enqueue.precheck(four))
         // Unknown sizes count as 0.
+        free = 600
         assertNull(enqueue.precheck(listOf(file("a", null), file("b", 300))))
     }
 

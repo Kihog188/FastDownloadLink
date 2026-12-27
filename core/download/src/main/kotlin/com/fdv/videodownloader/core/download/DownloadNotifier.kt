@@ -7,12 +7,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.fdv.videodownloader.core.common.locale.AppLanguageController
 import com.fdv.videodownloader.core.common.ui.messageRes
 import com.fdv.videodownloader.core.data.storage.SavedMedia
 import com.fdv.videodownloader.core.model.DownloadItem
@@ -28,6 +28,9 @@ object DownloadIntentExtras {
 
     /** Long: item to scroll to (failure notification). */
     const val EXTRA_ITEM_ID = "com.fdv.videodownloader.extra.ITEM_ID"
+
+    /** Boolean: a finished file could not be opened because no app accepts it. */
+    const val EXTRA_NO_APP = "com.fdv.videodownloader.extra.NO_APP"
 }
 
 /** Result notifications posted by the queue. Interface so DownloadQueueManager is unit-testable. */
@@ -44,7 +47,11 @@ interface DownloadResultNotifier {
 @Singleton
 class DownloadNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val language: AppLanguageController,
 ) : DownloadResultNotifier {
+
+    /** Source of every text: [context] may be in another language than the app. */
+    private val localized: Context get() = language.localizedContext()
 
     private val manager = NotificationManagerCompat.from(context)
 
@@ -52,11 +59,11 @@ class DownloadNotifier @Inject constructor(
         manager.createNotificationChannelsCompat(
             listOf(
                 NotificationChannelCompat.Builder(CHANNEL_PROGRESS, NotificationManagerCompat.IMPORTANCE_LOW)
-                    .setName(context.getString(R.string.notif_channel_progress))
+                    .setName(localized.getString(R.string.notif_channel_progress))
                     .setShowBadge(false)
                     .build(),
                 NotificationChannelCompat.Builder(CHANNEL_RESULT, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-                    .setName(context.getString(R.string.notif_channel_result))
+                    .setName(localized.getString(R.string.notif_channel_result))
                     .build(),
             ),
         )
@@ -71,7 +78,7 @@ class DownloadNotifier @Inject constructor(
         val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setColor(ContextCompat.getColor(context, R.color.notification_accent))
-            .setContentTitle(context.resources.getQuantityString(R.plurals.notif_downloading, count, count))
+            .setContentTitle(localized.resources.getQuantityString(R.plurals.notif_downloading, count, count))
             .setContentText(first?.title)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -80,7 +87,7 @@ class DownloadNotifier @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openDownloadsIntent(itemId = null))
-            .addAction(0, context.getString(R.string.notif_cancel_all), cancelAllIntent())
+            .addAction(0, localized.getString(R.string.notif_cancel_all), cancelAllIntent())
         if (fraction == null) {
             builder.setProgress(0, 0, true)
         } else {
@@ -100,18 +107,15 @@ class DownloadNotifier @Inject constructor(
 
     override fun notifyCompleted(item: DownloadItem, saved: SavedMedia) {
         ensureChannels()
-        val view = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(Uri.parse(saved.contentUri), saved.mimeType)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
+        val open = OpenDownloadActivity.intent(context, saved.contentUri, saved.mimeType)
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setColor(ContextCompat.getColor(context, R.color.notification_accent))
             .setContentTitle(item.title)
-            .setContentText(context.getString(R.string.notif_done))
+            .setContentText(localized.getString(R.string.notif_done))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setContentIntent(PendingIntent.getActivity(context, requestCode(item.id), view, PENDING_FLAGS))
+            .setContentIntent(PendingIntent.getActivity(context, requestCode(item.id), open, PENDING_FLAGS))
             .setGroup(GROUP_COMPLETED)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .build()
@@ -124,7 +128,7 @@ class DownloadNotifier @Inject constructor(
         val summary = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setColor(ContextCompat.getColor(context, R.color.notification_accent))
-            .setContentTitle(context.getString(R.string.notif_done))
+            .setContentTitle(localized.getString(R.string.notif_done))
             .setGroup(GROUP_COMPLETED)
             .setGroupSummary(true)
             // Each child alerts (once per download); the summary, re-posted every time, stays silent.
@@ -139,7 +143,7 @@ class DownloadNotifier @Inject constructor(
 
     override fun notifyFailed(item: DownloadItem, code: ErrorCode) {
         ensureChannels()
-        val text = context.getString(R.string.notif_failed, context.getString(code.messageRes()))
+        val text = localized.run { getString(R.string.notif_failed, getString(code.messageRes())) }
         val notification = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setColor(ContextCompat.getColor(context, R.color.notification_accent))

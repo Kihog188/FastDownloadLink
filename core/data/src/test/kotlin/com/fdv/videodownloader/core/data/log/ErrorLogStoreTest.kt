@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +53,20 @@ class ErrorLogStoreTest {
         val line = file.readText()
         assertTrue(line.contains("END"))
         assertTrue(line.length < ErrorLogStore.MAX_DETAIL_CHARS + 300)
+    }
+
+    @Test
+    fun `only the host of urls is kept, and before the detail is shortened`() = runTest {
+        val log = store(dispatcher = UnconfinedTestDispatcher(testScheduler))
+        log.append(
+            ErrorCode.NETWORK,
+            "GET https://user:SECRET0@media.example.com/sig/SECRET1/v.mp4?exp=1 failed, 'HTTP://example.com/a?token=SECRET2' <https://example.com/b?k=SECRET3> why? " +
+                "https://media.example.com/sig/" + "S".repeat(5_000) + " END",
+        )
+        val line = file.readText()
+        assertTrue(line, line.contains("GET https://media.example.com failed, 'HTTP://example.com' <https://example.com> why? "))
+        assertTrue(line, line.contains("https://media.example.com END"))
+        assertFalse(line, line.contains("SECRET") || line.contains("SSSS"))
     }
 
     @Test

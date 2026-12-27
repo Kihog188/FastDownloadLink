@@ -32,7 +32,7 @@ sealed interface HomeResult {
     /** One media item: platform page, direct file or one Pixeldrain file. */
     data class Preview(val media: MediaPreview) : HomeResult
 
-    /** Pixeldrain list with >= 2 downloadable files. "Download" opens the file picker. */
+    /** Pixeldrain list with >= 2 supported files, at least one of them downloadable. "Download" opens the file picker. */
     data class ListPreview(val list: ListPreviewUi) : HomeResult
 
     /** Fetch failure shown in the result area in `onSurface` color. */
@@ -59,15 +59,20 @@ data class MediaPreview(
     val durationSeconds: Long?,
     /** Known size of the whole file (Pixeldrain). Meta line = uploader · duration · size, each part only when present. */
     val sizeBytes: Long? = null,
+    /** "ZIP", "RAR"...: shown in the thumbnail frame; [title] is then the full file name. null = video/audio. */
+    val archiveType: String? = null,
 )
 
 @Immutable
 data class ListPreviewUi(
     val title: String,
-    /** First file's thumbnail; null = placeholder. */
+    /** First thumbnail in the list; null = [archiveType] or placeholder. */
     val thumbnailUrl: String?,
+    /** [fileCount] and [totalBytes] leave out files that cannot be downloaded. */
     val fileCount: Int,
     val totalBytes: Long,
+    /** Type of the first archive, set only when no file of the list has a thumbnail. */
+    val archiveType: String? = null,
 )
 
 @Immutable
@@ -80,11 +85,17 @@ data class FormatSheetState(
     /** "Not enough storage" line above the button; sheet stays open. Cleared when selection changes. */
     val notEnoughSpace: Boolean = false,
     val submitting: Boolean = false,
+    /** Archive: the only row ("Original" + size), no group header. [videoOptions] and [audioOptions] are then empty. */
+    val fileOption: FormatOption? = null,
 )
 
 sealed interface HomeDialog {
     /** Same media and format already downloaded; sheet already closed. Buttons "Open" / "Download again". */
-    data class AlreadyDownloaded(val itemId: Long) : HomeDialog
+    data class AlreadyDownloaded(
+        val itemId: Long,
+        /** Selects the "file" wording instead of the "video" one. */
+        val isArchive: Boolean = false,
+    ) : HomeDialog
 }
 
 sealed interface HomeEvent {

@@ -109,6 +109,34 @@ class OkHttpPixeldrainApiTest {
     }
 
     @Test
+    fun `probe asks for one byte and never reads a successful body`() = runTest {
+        var range: String? = null
+        val unread = object : ResponseBody() {
+            override fun contentType() = "application/zip".toMediaType()
+            override fun contentLength() = -1L
+            override fun source(): BufferedSource = throw IllegalStateException("body must not be read")
+            override fun close() = Unit
+        }
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            requested += chain.request().url.toString()
+            range = chain.request().header("Range")
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("test").body(unread).build()
+        }.build()
+
+        assertEquals(PixeldrainResponse.Success(Unit), OkHttpPixeldrainApi(client, Dispatchers.Unconfined).probeFile("abc"))
+        assertEquals("bytes=0-0", range)
+        assertEquals(listOf("https://pixeldrain.com/api/file/abc"), requested)
+    }
+
+    @Test
+    fun `probe returns the reason of a refusal`() = runTest {
+        assertEquals(
+            PixeldrainResponse.Failure(403, "hotlink_detected", null),
+            api(403, """{"success":false,"value":"hotlink_detected"}""").probeFile("a"),
+        )
+    }
+
+    @Test
     fun `404 with pixeldrain json is a failure with its value`() = runTest {
         val result = api(404, """{"success":false,"value":"not_found","message":"The entity you requested could not be found"}""")
             .fileInfo("abc")

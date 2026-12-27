@@ -6,6 +6,7 @@ import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.Platform
+import com.fdv.videodownloader.core.model.VideoContainer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -78,5 +79,30 @@ class DownloadItemMapperTest {
         fun entity(choice: FormatChoice) = newEntity(info, info.platform, "s", "n", choice, null, 0)
         assertEquals(42L, entity(FormatChoice.Original).totalBytes)
         assertNull(entity(FormatChoice.Audio(AudioContainer.MP3)).totalBytes)
+    }
+
+    @Test
+    fun `video container is read by name and unknown values are MP4`() {
+        val row = row("VIDEO", 720, null)
+        assertEquals(VideoContainer.MP4, row.asModel().videoContainer)
+        assertEquals(VideoContainer.MKV, row.copy(videoContainer = "MKV").asModel().videoContainer)
+        assertEquals(VideoContainer.MP4, row.copy(videoContainer = "AVI").asModel().videoContainer)
+    }
+
+    @Test
+    fun `new entity stores the container and the archive type`() {
+        val video = MediaInfo(
+            id = "x", extractorKey = "Youtube", webpageUrl = "w", platform = Platform.YOUTUBE, title = "T",
+            uploader = null, thumbnailUrl = null, durationSeconds = null, formats = emptyList(),
+        )
+        val videoRow = newEntity(video, video.platform, "s", "n", FormatChoice.Video(720), null, 0, VideoContainer.MKV)
+        assertEquals("MKV", videoRow.videoContainer)
+        assertNull(videoRow.archiveType)
+
+        val archive = video.copy(title = "Sample.part1.rar", archiveType = "RAR", fileSizeBytes = 42)
+        val item = newEntity(archive, archive.platform, "s", "n", FormatChoice.Original, null, 0).asModel()
+        assertEquals("RAR", item.archiveType)
+        assertEquals("Sample.part1.rar", item.title)
+        assertEquals(VideoContainer.MP4, item.videoContainer)
     }
 }

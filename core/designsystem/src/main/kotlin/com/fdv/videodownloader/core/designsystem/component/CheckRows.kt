@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fdv.videodownloader.core.designsystem.theme.FdvAlpha
 import com.fdv.videodownloader.core.designsystem.theme.FdvSize
 import com.fdv.videodownloader.core.designsystem.theme.FdvSpacing
 import com.fdv.videodownloader.core.designsystem.theme.tabular
@@ -34,9 +35,11 @@ import com.fdv.videodownloader.core.designsystem.util.FdvPreviewSurface
 import com.fdv.videodownloader.core.designsystem.util.FdvPreviews
 
 /**
- * Item row with a checkbox: checkbox, title (`bodyMedium`, max 2 lines), value line
+ * Item row with a checkbox: checkbox, title (`bodyMedium`, max [titleMaxLines] lines), value line
  * (`bodySmall`, 1 line). The whole row is one toggle target with Role.Checkbox; the checkbox itself is not
  * clickable. The checkbox stays aligned with the first title line when the title wraps.
+ *
+ * Not [enabled]: no reaction to taps, checkbox drawn disabled, title in `onSurfaceVariant` so that it stays readable.
  *
  * [contentDescription] replaces the merged text for accessibility services, e.g. "title, 163 MB, Downloaded".
  */
@@ -48,13 +51,15 @@ fun FdvCheckRow(
     modifier: Modifier = Modifier,
     value: String? = null,
     contentDescription: String? = null,
+    enabled: Boolean = true,
+    titleMaxLines: Int = 2,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = FdvSize.checkRowHeight)
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
             .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)
             .padding(start = FdvSpacing.space1, end = FdvSpacing.space4),
         verticalAlignment = Alignment.Top,
@@ -66,7 +71,12 @@ fun FdvCheckRow(
                 .size(FdvSize.trailingColumnWidth),
             contentAlignment = Alignment.Center,
         ) {
-            Checkbox(checked = checked, onCheckedChange = null, colors = FdvCheckRowDefaults.colors())
+            Checkbox(
+                checked = checked,
+                onCheckedChange = null,
+                enabled = enabled,
+                colors = FdvCheckRowDefaults.colors(),
+            )
         }
         Column(
             modifier = Modifier
@@ -76,8 +86,8 @@ fun FdvCheckRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurface,
-                maxLines = 2,
+                color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+                maxLines = titleMaxLines,
                 overflow = TextOverflow.Ellipsis,
             )
             if (value != null) {
@@ -152,6 +162,7 @@ object FdvCheckRowDefaults {
             checkedColor = colors.primary,
             uncheckedColor = colors.outline,
             checkmarkColor = colors.onPrimary,
+            disabledUncheckedColor = colors.onSurface.copy(alpha = FdvAlpha.disabled),
         )
     }
 }
@@ -171,5 +182,13 @@ private fun FdvCheckRowPreview() = FdvPreviewSurface {
             value = "171 MB",
         )
         FdvCheckRow(title = "01.03 Sample clip (C)", checked = false, onCheckedChange = {}, value = "97.4 MB · Downloaded")
+        FdvCheckRow(
+            title = "Sample files with a long descriptive name that needs more than two lines on a phone.part02.rar",
+            checked = false,
+            onCheckedChange = {},
+            value = "2.1 GB · Unavailable",
+            enabled = false,
+            titleMaxLines = Int.MAX_VALUE,
+        )
     }
 }

@@ -25,6 +25,13 @@ interface PixeldrainApi {
     /** GET https://pixeldrain.com/api/list/<id>. Same failure contract as [fileInfo]. */
     suspend fun list(id: String): PixeldrainResponse<PixeldrainListDto>
 
+    /**
+     * Asks for the first byte of the file itself, to learn why the source refuses it: [fileInfo] may still
+     * answer normally. The content is never read.
+     * @throws java.io.IOException on transport errors (including timeouts).
+     */
+    suspend fun probeFile(id: String): PixeldrainResponse<Unit>
+
     companion object {
         const val BASE_URL = "https://pixeldrain.com"
     }

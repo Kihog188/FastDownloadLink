@@ -2,6 +2,8 @@ package com.fdv.videodownloader.core.engine
 
 import com.fdv.videodownloader.core.model.AudioContainer
 import com.fdv.videodownloader.core.model.FormatChoice
+import com.fdv.videodownloader.core.model.VideoContainer
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -98,5 +100,90 @@ class YtDlpArgsTest {
         listOf(FormatChoice.Video(720), FormatChoice.Audio(AudioContainer.M4A), FormatChoice.Audio(AudioContainer.MP3)).forEach {
             assertEquals(tokens(it, directFile = false), tokens(it, directFile = true))
         }
+    }
+
+    private val allChoices = listOf(
+        FormatChoice.Video(720),
+        FormatChoice.Audio(AudioContainer.M4A),
+        FormatChoice.Audio(AudioContainer.MP3),
+        FormatChoice.Original,
+    )
+
+    @Test
+    fun `without saved info the url is passed and nothing else changes`() {
+        allChoices.forEach { choice ->
+            val command = YtDlpArgs.downloadCommand("https://example.com/v/1", choice, "/data/tmp/42")
+            assertEquals(listOf("https://example.com/v/1"), command.urls)
+            assertEquals(YtDlpArgs.downloadOptions(choice, "/data/tmp/42"), command.options)
+        }
+    }
+
+    @Test
+    fun `saved info replaces the url and keeps every other option`() {
+        allChoices.forEach { choice ->
+            val command = YtDlpArgs.downloadCommand("https://example.com/v/1", choice, "/data/tmp/42", infoJsonPath = "/cache/a.json")
+            assertEquals(emptyList<String>(), command.urls)
+            assertEquals("/cache/a.json", YtDlpArgs.toTokens(command.options).valueOf("--load-info-json"))
+            assertEquals(
+                YtDlpArgs.downloadOptions(choice, "/data/tmp/42"),
+                command.options.filterNot { it.name == "--load-info-json" },
+            )
+        }
+    }
+
+    @Test
+    fun `options of an attempt are added and change nothing else`() {
+        val extra = listOf(YtDlpOption("--extractor-args", "youtube:player_client=a"))
+        assertEquals(YtDlpArgs.infoOptions() + extra, YtDlpArgs.infoOptions(extra))
+        allChoices.forEach { choice ->
+            listOf(null, "/cache/a.json").forEach { json ->
+                val plain = YtDlpArgs.downloadCommand("https://example.com/v/1", choice, "/data/tmp/42", infoJsonPath = json)
+                val command =
+                    YtDlpArgs.downloadCommand("https://example.com/v/1", choice, "/data/tmp/42", infoJsonPath = json, extra = extra)
+                assertEquals(plain.urls, command.urls)
+                assertEquals(plain.options, command.options - extra.toSet())
+                assertTrue(command.options.containsAll(extra))
+            }
+        }
+    }
+
+    @Test
+    fun `no choice names a format id, which would tie it to one client`() {
+        allChoices.forEach { choice ->
+            val format = tokens(choice).valueOf("-f")!!
+            assertFalse(format, Regex("""(^|[/+])\d""").containsMatchIn(format))
+            assertTrue(format, format.split("/").last() in setOf("b", "ba"))
+        }
+    }
+
+    @Test
+    fun `mkv video picks the same streams and changes only the container`() {
+        val mp4 = YtDlpArgs.downloadOptions(FormatChoice.Video(720), "/data/tmp/42")
+        val mkv = YtDlpArgs.downloadOptions(FormatChoice.Video(720), "/data/tmp/42", container = VideoContainer.MKV)
+        val tokens = YtDlpArgs.toTokens(mkv)
+        assertEquals("mkv", tokens.valueOf("--merge-output-format"))
+        assertEquals("mkv", tokens.valueOf("--remux-video"))
+        assertFalse("--recode-video" in tokens)
+        val containerOptions = setOf("--merge-output-format", "--remux-video")
+        assertEquals(mp4.filterNot { it.name in containerOptions }, mkv.filterNot { it.name in containerOptions })
+        assertFalse("--remux-video" in YtDlpArgs.toTokens(mp4))
+    }
+
+    @Test
+    fun `container does not change audio and original`() {
+        allChoices.filterNot { it is FormatChoice.Video }.forEach { choice ->
+            assertEquals(
+                YtDlpArgs.downloadCommand("https://example.com/v/1", choice, "/data/tmp/42"),
+                YtDlpArgs.downloadCommand("https://example.com/v/1", choice, "/data/tmp/42", container = VideoContainer.MKV),
+            )
+        }
+    }
+
+    @Test
+    fun `file host downloads never use saved info`() {
+        val request = EngineDownloadRequest("dl-1", "https://example.com/v/1", FormatChoice.Original, File("tmp"))
+        assertTrue(request.canUseSavedInfo)
+        assertFalse(request.copy(directFile = true).canUseSavedInfo)
+        assertFalse(request.copy(rateLimitSignals = true).canUseSavedInfo)
     }
 }

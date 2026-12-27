@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.fdv.videodownloader.core.model.AudioContainer
 import com.fdv.videodownloader.core.model.FormatChoice
+import com.fdv.videodownloader.core.model.VideoContainer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -75,6 +76,25 @@ class UserPreferencesDataSourceTest {
         assertEquals(FormatChoice.Audio(AudioContainer.MP3), audio.lastChoice())
 
         assertNull(UserPreferencesDataSource(FakeDataStore()).lastChoice())
+    }
+
+    @Test
+    fun `container and conversion have defaults and are stored`() = runTest {
+        val source = UserPreferencesDataSource(FakeDataStore())
+        assertEquals(VideoContainer.MP4, source.preferences.first().videoContainer)
+        assertEquals(true, source.preferences.first().autoConvert)
+
+        source.setVideoContainer(VideoContainer.MKV)
+        source.setAutoConvert(false)
+
+        assertEquals(VideoContainer.MKV, source.preferences.first().videoContainer)
+        assertEquals(false, source.preferences.first().autoConvert)
+    }
+
+    @Test
+    fun `unknown container reads as MP4`() = runTest {
+        val source = UserPreferencesDataSource(FakeDataStore(mutablePreferencesOf(stringPreferencesKey("video_container") to "AVI")))
+        assertEquals(VideoContainer.MP4, source.preferences.first().videoContainer)
     }
 
     @Test

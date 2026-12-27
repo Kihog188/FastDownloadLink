@@ -68,7 +68,17 @@ class FilePickerViewModel @Inject constructor(
         } else {
             viewModelScope.launch {
                 val files = withContext(defaultDispatcher) {
-                    items.map { PickerFileUi(it.id, it.title, it.fileSizeBytes, downloaded = false, selected = false) }
+                    items.map {
+                        PickerFileUi(
+                            id = it.id,
+                            title = it.title,
+                            sizeBytes = it.fileSizeBytes,
+                            downloaded = false,
+                            selected = false,
+                            isArchive = it.archiveType != null,
+                            available = it.available,
+                        )
+                    }
                 }
                 state.update { it.copy(listTitle = list.title, files = files) }
                 val extractorKey = items.firstOrNull()?.extractorKey ?: return@launch
@@ -101,13 +111,16 @@ class FilePickerViewModel @Inject constructor(
         when (event) {
             is FilePickerEvent.ToggleFile -> state.update { s ->
                 s.copy(
-                    files = s.files.map { if (it.id == event.id) it.copy(selected = !it.selected) else it },
+                    files = s.files.map { if (it.id == event.id && it.available) it.copy(selected = !it.selected) else it },
                     notEnoughSpace = false,
                 )
             }
             FilePickerEvent.ToggleAll -> state.update { s ->
                 val select = s.selectAll != SelectAllState.ON
-                s.copy(files = s.files.map { if (it.selected == select) it else it.copy(selected = select) }, notEnoughSpace = false)
+                s.copy(
+                    files = s.files.map { if (!it.available || it.selected == select) it else it.copy(selected = select) },
+                    notEnoughSpace = false,
+                )
             }
             FilePickerEvent.Download -> download()
             is FilePickerEvent.StoragePermissionResult -> onStoragePermissionResult(event.granted)
@@ -115,7 +128,7 @@ class FilePickerViewModel @Inject constructor(
     }
 
     private fun selectedItems(): List<MediaInfo> {
-        val selectedIds = state.value.files.asSequence().filter { it.selected }.map { it.id }.toHashSet()
+        val selectedIds = state.value.files.asSequence().filter { it.available && it.selected }.map { it.id }.toHashSet()
         return items.filter { it.id in selectedIds }
     }
 

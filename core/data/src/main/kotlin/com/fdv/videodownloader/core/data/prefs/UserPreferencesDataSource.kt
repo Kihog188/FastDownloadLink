@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.fdv.videodownloader.core.data.repository.UserPreferences
 import com.fdv.videodownloader.core.model.AudioContainer
 import com.fdv.videodownloader.core.model.FormatChoice
+import com.fdv.videodownloader.core.model.VideoContainer
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -58,6 +59,14 @@ class UserPreferencesDataSource @Inject constructor(
         dataStore.edit { it[Keys.STORAGE_PERMISSION_ASKED] = true }
     }
 
+    suspend fun setVideoContainer(container: VideoContainer) {
+        dataStore.edit { it[Keys.VIDEO_CONTAINER] = container.name }
+    }
+
+    suspend fun setAutoConvert(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_CONVERT] = enabled }
+    }
+
     suspend fun engineLastCheckAt(): Long? = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .first()[Keys.ENGINE_LAST_CHECK_AT]
@@ -78,6 +87,8 @@ class UserPreferencesDataSource @Inject constructor(
         notificationPermissionAsked = this[Keys.NOTIFICATION_PERMISSION_ASKED] ?: false,
         storagePermissionAsked = this[Keys.STORAGE_PERMISSION_ASKED] ?: false,
         maxConcurrentDownloads = (this[Keys.MAX_CONCURRENT] ?: DEFAULT_MAX_CONCURRENT).coerceIn(1, 3),
+        videoContainer = VideoContainer.entries.firstOrNull { it.name == this[Keys.VIDEO_CONTAINER] } ?: VideoContainer.MP4,
+        autoConvert = this[Keys.AUTO_CONVERT] ?: true,
     )
 
     private object Keys {
@@ -87,6 +98,8 @@ class UserPreferencesDataSource @Inject constructor(
         val NOTIFICATION_PERMISSION_ASKED = booleanPreferencesKey("notification_permission_asked")
         val STORAGE_PERMISSION_ASKED = booleanPreferencesKey("storage_permission_asked")
         val MAX_CONCURRENT = intPreferencesKey("max_concurrent")
+        val VIDEO_CONTAINER = stringPreferencesKey("video_container")
+        val AUTO_CONVERT = booleanPreferencesKey("auto_convert")
         val ENGINE_LAST_CHECK_AT = longPreferencesKey("engine_last_check_at")
     }
 

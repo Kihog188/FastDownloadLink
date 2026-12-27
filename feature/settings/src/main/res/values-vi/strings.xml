@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Cài đặt</string>
+    <string name="settings_language">Ngôn ngữ</string>
+    <string name="settings_language_system">Theo hệ thống</string>
+    <string name="settings_video_format">Định dạng video</string>
+    <string name="settings_auto_convert">Tự chuyển video không phát được</string>
     <string name="settings_engine">Engine yt-dlp</string>
     <string name="settings_action_update">Cập nhật</string>
     <string name="settings_engine_checking">Đang kiểm tra…</string>

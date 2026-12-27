@@ -20,7 +20,7 @@ FastDownloadLink is an Android app that saves public videos and audio to your de
 **Only download content you have the right to download.**
 
 ### Supported platforms
-YouTube, TikTok, X (Twitter), Instagram, Facebook, Pixeldrain (single files and lists). Other sites supported by yt-dlp may also work. DRM-protected content, content that requires login, livestreams and playlists (other than Pixeldrain lists) are not supported.
+YouTube, TikTok, X (Twitter), Instagram, Facebook, Pixeldrain (single files and lists, including archives such as zip and rar). Videos are saved as MP4 or MKV. Other sites supported by yt-dlp may also work. DRM-protected content, content that requires login, livestreams and playlists (other than Pixeldrain lists) are not supported.
 
 Videos your phone cannot play (for example 4K HEVC 10-bit on older phones) are converted to 720p H.264 automatically after downloading.
 
@@ -52,7 +52,7 @@ FastDownloadLink là app Android tải video và âm thanh công khai về máy.
 **Chỉ tải nội dung bạn có quyền tải.**
 
 ### Nền tảng hỗ trợ
-YouTube, TikTok, X (Twitter), Instagram, Facebook, Pixeldrain (một file và danh sách). Các trang khác mà yt-dlp hỗ trợ cũng có thể dùng được. Không hỗ trợ nội dung có DRM, nội dung cần đăng nhập, livestream và playlist (trừ danh sách Pixeldrain).
+YouTube, TikTok, X (Twitter), Instagram, Facebook, Pixeldrain (một file và danh sách, gồm cả file nén như zip, rar). Video lưu dạng MP4 hoặc MKV. Các trang khác mà yt-dlp hỗ trợ cũng có thể dùng được. Không hỗ trợ nội dung có DRM, nội dung cần đăng nhập, livestream và playlist (trừ danh sách Pixeldrain).
 
 Video mà máy không phát được (ví dụ 4K HEVC 10-bit trên máy đời cũ) được tự chuyển sang 720p H.264 sau khi tải.
 

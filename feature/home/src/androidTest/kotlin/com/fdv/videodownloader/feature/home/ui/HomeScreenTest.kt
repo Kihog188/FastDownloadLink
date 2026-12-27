@@ -353,6 +353,64 @@ class HomeScreenTest {
         compose.onNodeWithTag(HomeTestTags.PREVIEW_META).assertTextEquals(Formatters.formatBytes(163_000_000, locale))
     }
 
+    private val archive = MediaPreview(
+        title = "Sample archive.zip",
+        uploader = null,
+        thumbnailUrl = null,
+        durationSeconds = null,
+        sizeBytes = 1_800_000_000,
+        archiveType = "ZIP",
+    )
+
+    @Test
+    fun archivePreview_showsFullNameSizeAndType() {
+        show(HomeUiState(input = "https://pixeldrain.com/u/AbCd1234", platform = Platform.PIXELDRAIN, result = HomeResult.Preview(archive)))
+        compose.onNodeWithTag(HomeTestTags.PREVIEW_TITLE).assertTextEquals("Sample archive.zip")
+        compose.onNodeWithTag(HomeTestTags.PREVIEW_META).assertTextEquals(Formatters.formatBytes(1_800_000_000, locale))
+        // The type is drawn, but accessibility services do not read it: the name already ends with it.
+        compose.onNodeWithText("ZIP", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("ZIP").assertDoesNotExist()
+    }
+
+    @Test
+    fun mediaWithoutThumbnail_hasNoTypeLabel() {
+        show(HomeUiState(input = link, result = HomeResult.Preview(media)))
+        compose.onNodeWithText("MP4", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun formatSheet_archive_hasOneOriginalRowWithoutGroups() {
+        val file = FormatSheetState(
+            videoOptions = emptyList(),
+            audioOptions = emptyList(),
+            selected = FormatChoice.Original,
+            fileOption = FormatOption(FormatChoice.Original, 1_800_000_000),
+        )
+        show(HomeUiState(input = link, result = HomeResult.Preview(archive), formatSheet = file))
+        compose.onNodeWithTag(HomeTestTags.formatOption(FormatChoice.Original))
+            .assertIsSelected()
+            .assertTextEquals(str(CommonR.string.quality_original), Formatters.formatBytes(1_800_000_000, locale))
+        compose.onNodeWithText(str(R.string.home_format_group_video)).assertDoesNotExist()
+        compose.onNodeWithText(str(R.string.home_format_group_audio)).assertDoesNotExist()
+        compose.onNodeWithTag(HomeTestTags.formatOption(FormatChoice.Audio(AudioContainer.M4A))).assertDoesNotExist()
+        compose.onNodeWithTag(HomeTestTags.FORMAT_CONFIRM).performClick()
+        assertEquals(HomeEvent.ConfirmDownload, events.single())
+    }
+
+    @Test
+    fun listPreview_withoutThumbnail_showsArchiveType() {
+        show(
+            HomeUiState(
+                input = "https://pixeldrain.com/l/ListId01",
+                platform = Platform.PIXELDRAIN,
+                result = HomeResult.ListPreview(
+                    ListPreviewUi("Sample collection", thumbnailUrl = null, fileCount = 3, totalBytes = 5_300_000_000, archiveType = "RAR"),
+                ),
+            ),
+        )
+        compose.onNodeWithText("RAR", useUnmergedTree = true).assertIsDisplayed()
+    }
+
     @Test
     fun listPreview_showsCountAndTotal_andDownloadEmitsOpenFormatSheet() {
         show(
@@ -385,6 +443,21 @@ class HomeScreenTest {
             .assertTextEquals(str(R.string.home_action_download_again))
             .performClick()
         assertEquals(listOf(HomeEvent.OpenExisting, HomeEvent.ConfirmRedownload), events)
+    }
+
+    @Test
+    fun alreadyDownloadedDialog_archiveUsesFileWording() {
+        show(
+            HomeUiState(
+                input = link,
+                result = HomeResult.Preview(archive),
+                dialog = HomeDialog.AlreadyDownloaded(1, isArchive = true),
+            ),
+        )
+        compose.onNodeWithText(str(R.string.home_dialog_already_downloaded_file)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.home_dialog_already_downloaded)).assertDoesNotExist()
+        compose.onNodeWithTag(HomeTestTags.DIALOG_OPEN).assertIsDisplayed()
+        compose.onNodeWithTag(HomeTestTags.DIALOG_DOWNLOAD_AGAIN).assertIsDisplayed()
     }
 
     // --- Helpers --------------------------------------------------------------------------------------

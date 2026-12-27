@@ -35,7 +35,6 @@ import com.fdv.videodownloader.core.designsystem.util.FdvPreviewSurface
 import com.fdv.videodownloader.core.designsystem.util.FdvPreviews
 import com.fdv.videodownloader.core.designsystem.util.currentLocale
 import com.fdv.videodownloader.feature.home.R
-import java.util.Locale
 import com.fdv.videodownloader.core.common.R as CommonR
 
 /**
@@ -52,6 +51,7 @@ fun FilePickerScreen(
 ) {
     val locale = currentLocale()
     val downloadedLabel = stringResource(R.string.home_picker_downloaded)
+    val unavailableLabel = stringResource(R.string.home_picker_unavailable)
     val listState = rememberLazyListState()
 
     Column(
@@ -97,17 +97,24 @@ fun FilePickerScreen(
                     .testTag(FilePickerTestTags.LIST),
             ) {
                 items(items = uiState.files, key = { it.id }) { item ->
-                    val value = item.valueLine(locale, downloadedLabel)
+                    // "163 MB", "97.4 MB · Downloaded", "2.1 GB · Unavailable".
+                    val valueParts = listOfNotNull(
+                        item.sizeBytes?.let { Formatters.formatBytes(it, locale) },
+                        when {
+                            !item.available -> unavailableLabel
+                            item.downloaded -> downloadedLabel
+                            else -> null
+                        },
+                    )
                     FdvCheckRow(
                         title = item.title,
-                        checked = item.selected,
+                        checked = item.selected && item.available,
                         onCheckedChange = { onEvent(FilePickerEvent.ToggleFile(item.id)) },
-                        value = value,
-                        contentDescription = listOfNotNull(
-                            item.title,
-                            item.sizeBytes?.let { Formatters.formatBytes(it, locale) },
-                            downloadedLabel.takeIf { item.downloaded },
-                        ).joinToString(CD_SEPARATOR),
+                        value = valueParts.joinToString(VALUE_SEPARATOR).ifEmpty { null },
+                        contentDescription = (listOf(item.title) + valueParts).joinToString(CD_SEPARATOR),
+                        enabled = item.available,
+                        // Parts of one archive differ only at the end of the name, so it is never cut.
+                        titleMaxLines = if (item.isArchive) Int.MAX_VALUE else VIDEO_TITLE_MAX_LINES,
                         modifier = Modifier.testTag(FilePickerTestTags.file(item.id)),
                     )
                 }
@@ -154,19 +161,13 @@ private fun BottomArea(
     }
 }
 
-/** "163 MB", "97,4 MB · Downloaded"; null when there is nothing to show. */
-private fun PickerFileUi.valueLine(locale: Locale, downloadedLabel: String): String? =
-    listOfNotNull(
-        sizeBytes?.let { Formatters.formatBytes(it, locale) },
-        downloadedLabel.takeIf { downloaded },
-    ).joinToString(VALUE_SEPARATOR).ifEmpty { null }
-
 private fun SelectAllState.toToggleableState(): ToggleableState = when (this) {
     SelectAllState.OFF -> ToggleableState.Off
     SelectAllState.INDETERMINATE -> ToggleableState.Indeterminate
     SelectAllState.ON -> ToggleableState.On
 }
 
+private const val VIDEO_TITLE_MAX_LINES = 2
 private const val VALUE_SEPARATOR = " · "
 private const val CD_SEPARATOR = ", "
 
@@ -245,6 +246,38 @@ private fun FilePickerNoSpacePreview() = FdvPreviewSurface {
         onEvent = {},
         onBack = {},
     )
+}
+
+/** Videos and archives together; one archive part cannot be downloaded. */
+private val sampleMixedState = FilePickerUiState(
+    listTitle = "Sample collection",
+    files = listOf(
+        PickerFileUi("b1", "Sample clip 01", 163_000_000, downloaded = false, selected = true),
+        PickerFileUi("b2", "Sample archive.zip", 1_800_000_000, downloaded = false, selected = true, isArchive = true),
+        PickerFileUi("b3", "Sample files.part1.rar", 2_100_000_000, downloaded = true, selected = false, isArchive = true),
+        PickerFileUi(
+            "b4", "Sample files.part2.rar", 2_100_000_000,
+            downloaded = false, selected = false, isArchive = true, available = false,
+        ),
+        PickerFileUi(
+            "b5",
+            "Sample files with a long descriptive name that needs more than two lines on a small phone.part03.rar",
+            640_000_000,
+            downloaded = false, selected = true, isArchive = true,
+        ),
+    ),
+)
+
+@FdvPreviews
+@Composable
+private fun FilePickerMixedPreview() = FdvPreviewSurface {
+    FilePickerScreen(uiState = sampleMixedState, onEvent = {}, onBack = {})
+}
+
+@Preview(name = "Mixed, font 200%", showBackground = true, widthDp = 360, heightDp = 640, fontScale = 2f)
+@Composable
+private fun FilePickerMixedLargeFontPreview() = FdvPreviewSurface {
+    FilePickerScreen(uiState = sampleMixedState, onEvent = {}, onBack = {})
 }
 
 /** Before the rows are built: title only, disabled button. */

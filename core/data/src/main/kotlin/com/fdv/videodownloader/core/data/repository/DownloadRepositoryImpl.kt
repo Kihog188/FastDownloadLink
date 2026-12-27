@@ -17,6 +17,7 @@ import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.Platform
+import com.fdv.videodownloader.core.model.VideoContainer
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,6 +34,7 @@ class DownloadRepositoryImpl @Inject constructor(
     private val scheduler: DownloadScheduler,
     private val saver: MediaStoreSaver,
     private val tempFiles: TempFileStore,
+    private val savedInfo: SavedInfoCleaner,
     private val clock: Clock,
     @Dispatcher(FdvDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : DownloadRepository {
@@ -58,6 +60,7 @@ class DownloadRepositoryImpl @Inject constructor(
         normalizedUrl: String,
         choice: FormatChoice,
         initialError: ErrorCode?,
+        videoContainer: VideoContainer,
     ): Long = dao.insert(
         newEntity(
             info = info,
@@ -67,6 +70,7 @@ class DownloadRepositoryImpl @Inject constructor(
             choice = choice,
             initialError = initialError,
             now = clock.millis(),
+            videoContainer = videoContainer,
         ),
     )
 
@@ -113,15 +117,18 @@ class DownloadRepositoryImpl @Inject constructor(
     }
 
     override suspend fun removeFromList(id: Long) {
-        val item = dao.get(id)?.asModel() ?: return
+        val row = dao.get(id) ?: return
+        val item = row.asModel()
         if (item.status.isPending) scheduler.cancel(id)
         dao.delete(id)
+        savedInfo.discard(row.normalizedUrl, id)
         withContext(ioDispatcher) { tempFiles.delete(id) }
         if (item.isRateLimitBarrier()) scheduler.resumeIfQueued()
     }
 
     override suspend fun deleteHistory(id: Long, alsoDeleteFile: Boolean): DeleteResult {
-        val item = dao.get(id)?.asModel() ?: return DeleteResult.Done
+        val row = dao.get(id) ?: return DeleteResult.Done
+        val item = row.asModel()
         val uri = item.contentUri
         if (alsoDeleteFile && uri != null && !item.fileMissing) {
             when (val result = saver.delete(uri)) {
@@ -131,6 +138,7 @@ class DownloadRepositoryImpl @Inject constructor(
             }
         }
         dao.delete(id)
+        savedInfo.discard(row.normalizedUrl, id)
         if (item.status != DownloadStatus.COMPLETED) withContext(ioDispatcher) { tempFiles.delete(id) }
         if (item.isRateLimitBarrier()) scheduler.resumeIfQueued()
         return DeleteResult.Done

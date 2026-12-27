@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Settings</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System default</string>
+    <!-- Each language is always written in its own language. -->
+    <string name="settings_language_vi" translatable="false">Tiếng Việt</string>
+    <string name="settings_language_en" translatable="false">English</string>
+    <string name="settings_video_format">Video format</string>
+    <string name="settings_video_format_mp4" translatable="false">MP4</string>
+    <string name="settings_video_format_mkv" translatable="false">MKV</string>
+    <string name="settings_auto_convert">Convert unplayable videos</string>
     <string name="settings_engine">yt-dlp engine</string>
     <string name="settings_action_update">Update</string>
     <string name="settings_engine_checking">Checking…</string>

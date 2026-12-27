@@ -9,8 +9,8 @@ plugins {
 }
 
 // Base version. The final versionCode of each ABI APK is base * 10 + abiCode (see abiVersionCodes below).
-val fdvVersionCode = 3
-val fdvVersionName = "1.1.1"
+val fdvVersionCode = 4
+val fdvVersionName = "1.2.0"
 
 // Release signing. Values come from keystore.properties at the repo root (local builds, never committed)
 // or from environment variables (CI). When neither is complete, the release build is produced unsigned.
@@ -85,6 +85,11 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+
+    // Library texts must not show up in a language the app itself does not have.
+    androidResources {
+        localeFilters += listOf("en", "vi")
     }
 
     buildFeatures {

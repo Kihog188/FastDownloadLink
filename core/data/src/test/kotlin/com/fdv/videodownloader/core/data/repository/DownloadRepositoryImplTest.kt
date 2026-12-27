@@ -14,7 +14,9 @@ import com.fdv.videodownloader.core.model.DownloadStatus
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.MediaInfo
+import com.fdv.videodownloader.core.engine.DownloadEngine
 import com.fdv.videodownloader.core.model.Platform
+import com.fdv.videodownloader.core.model.VideoContainer
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -48,6 +50,7 @@ class DownloadRepositoryImplTest {
 
     private val dao = mockk<DownloadItemDao>(relaxUnitFun = true)
     private val saver = mockk<MediaStoreSaver>()
+    private val engine = mockk<DownloadEngine>(relaxUnitFun = true)
     private val progress = MutableStateFlow<Map<Long, DownloadProgress>>(emptyMap())
     private val scheduler = object : DownloadScheduler {
         val canceled = mutableListOf<Long>()
@@ -69,7 +72,8 @@ class DownloadRepositoryImplTest {
 
     private fun repository(io: TestDispatcher): DownloadRepositoryImpl {
         temp = TempFileStore(File(tmp.root, "downloads"))
-        return DownloadRepositoryImpl(dao, scheduler, saver, temp, clock, io)
+        coEvery { dao.hasOtherUnfinished(any(), any()) } returns false
+        return DownloadRepositoryImpl(dao, scheduler, saver, temp, SavedInfoCleaner(dao, engine), clock, io)
     }
 
     private fun tempDirWithPart(id: Long): File = temp.dirFor(id).apply {
@@ -107,6 +111,31 @@ class DownloadRepositoryImplTest {
         repo.enqueue(info, "u", "u", FormatChoice.Video(720), ErrorCode.STORAGE_PERMISSION_DENIED)
         assertEquals("FAILED", captured.captured.status)
         assertEquals("STORAGE_PERMISSION_DENIED", captured.captured.errorCode)
+    }
+
+    @Test
+    fun `enqueue stores the video container`() = runTest {
+        val captured = slot<DownloadItemEntity>()
+        coEvery { dao.insert(capture(captured)) } returns 1
+        val repo = repository(UnconfinedTestDispatcher(testScheduler))
+        repo.enqueue(info, "u", "u", FormatChoice.Video(720), videoContainer = VideoContainer.MKV)
+        assertEquals("MKV", captured.captured.videoContainer)
+    }
+
+    @Test
+    fun `removing a row discards the saved link info unless another row needs it`() = runTest {
+        val row = entity(4, "FAILED")
+        coEvery { dao.get(4) } returns row
+        val repo = repository(UnconfinedTestDispatcher(testScheduler))
+        coEvery { dao.hasOtherUnfinished(row.normalizedUrl, 4) } returns true
+        repo.removeFromList(4)
+        repo.deleteHistory(4, alsoDeleteFile = false)
+        coVerify(exactly = 0) { engine.discardInfo(any()) }
+
+        coEvery { dao.hasOtherUnfinished(row.normalizedUrl, 4) } returns false
+        repo.removeFromList(4)
+        repo.deleteHistory(4, alsoDeleteFile = false)
+        coVerify(exactly = 2) { engine.discardInfo(row.normalizedUrl) }
     }
 
     @Test

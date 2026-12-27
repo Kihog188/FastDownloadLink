@@ -1,7 +1,10 @@
 package com.fdv.videodownloader.core.engine
 
+import com.fdv.videodownloader.core.engine.dto.YtDlpInfoParser
 import com.fdv.videodownloader.core.model.ErrorCode
+import com.fdv.videodownloader.core.model.FdvException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -122,6 +125,35 @@ class YtDlpErrorMapperTest {
         val short = YtDlpErrorMapper.shorten(long)!!
         assertEquals(2_048, short.length)
         assertTrue(short.endsWith("ERROR: tail"))
+    }
+
+    @Test
+    fun `a url across the cut leaves nothing of its path`() {
+        val url = "https://media.example.com/sig/" + "S".repeat(3_000) + "/v.m3u8"
+        val short = YtDlpErrorMapper.shorten("x".repeat(3_000) + " $url ERROR: tail")!!
+        assertEquals(2_048, short.length)
+        assertTrue(short, short.endsWith(" https://media.example.com ERROR: tail"))
+        assertFalse(short, short.contains("SS"))
+    }
+
+    @Test
+    fun `other forms of addresses are reduced as well`() {
+        assertEquals(
+            "host='media.example.com' exceeded with url: … (Caused by reset)",
+            YtDlpErrorMapper.shorten("host='media.example.com' exceeded with url: /play?sig=SECRET (Caused by reset)"),
+        )
+        assertEquals(
+            "\"https:\\/\\/media.example.com\" failed",
+            YtDlpErrorMapper.shorten("\"https:\\/\\/media.example.com\\/sig\\/SECRET\" failed"),
+        )
+    }
+
+    @Test
+    fun `a damaged document is not quoted in the error`() {
+        val e = runCatching { YtDlpInfoParser.parse("{\"id\": \"a\", \"formats\": [{\"url\": \"https://media.example.com/SECRET\" oops") }
+            .exceptionOrNull() as FdvException
+        assertTrue(e.detail, e.detail!!.startsWith("Unable to parse yt-dlp JSON: "))
+        assertFalse(e.detail, e.detail!!.contains("SECRET"))
     }
 
     @Test

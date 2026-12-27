@@ -3,7 +3,9 @@ package com.fdv.videodownloader.core.domain
 import com.fdv.videodownloader.core.data.log.ErrorLogStore
 import com.fdv.videodownloader.core.data.repository.DownloadRepository
 import com.fdv.videodownloader.core.data.repository.NewDownload
+import com.fdv.videodownloader.core.data.repository.UserPreferencesRepository
 import com.fdv.videodownloader.core.data.scheduler.DownloadScheduler
+import com.fdv.videodownloader.core.data.storage.SpaceNeeds
 import com.fdv.videodownloader.core.data.storage.StorageInfo
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
@@ -11,11 +13,12 @@ import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.MediaInfo
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 
 sealed interface EnqueueListResult {
     data class Enqueued(val itemIds: List<Long>) : EnqueueListResult
 
-    /** Sum of known sizes > free space. Nothing inserted. */
+    /** The selected files and the temporary copies of those running together do not fit. Nothing inserted. */
     data object NotEnoughSpace : EnqueueListResult
 }
 
@@ -25,15 +28,17 @@ sealed interface EnqueueListResult {
  */
 class EnqueueListUseCase @Inject constructor(
     private val downloadRepository: DownloadRepository,
+    private val preferencesRepository: UserPreferencesRepository,
     private val storageInfo: StorageInfo,
     private val scheduler: DownloadScheduler,
     private val errorLog: ErrorLogStore,
 ) {
 
     /** Unknown sizes count as 0. @return null when the items may be added. */
-    fun precheck(items: List<MediaInfo>): EnqueueListResult? {
-        val total = items.sumOf { it.fileSizeBytes ?: 0L }
-        return if (total > storageInfo.freeBytes()) EnqueueListResult.NotEnoughSpace else null
+    suspend fun precheck(items: List<MediaInfo>): EnqueueListResult? {
+        val parallel = preferencesRepository.preferences.first().maxConcurrentDownloads
+        val need = SpaceNeeds.list(items.map { it.fileSizeBytes ?: 0L }, parallel)
+        return if (storageInfo.fits(need)) null else EnqueueListResult.NotEnoughSpace
     }
 
     /**

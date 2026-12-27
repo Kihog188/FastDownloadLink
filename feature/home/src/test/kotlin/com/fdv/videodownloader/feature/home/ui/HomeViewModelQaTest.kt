@@ -24,6 +24,7 @@ import com.fdv.videodownloader.core.model.LinkTarget
 import com.fdv.videodownloader.core.model.MediaFormat
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.Platform
+import com.fdv.videodownloader.core.model.VideoContainer
 import com.fdv.videodownloader.feature.home.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -76,6 +77,8 @@ class HomeViewModelQaTest {
     private val prefsFlow = MutableStateFlow(UserPreferences(null, false, false, 2))
     private val prefs = object : UserPreferencesRepository {
         override val preferences = prefsFlow
+        override suspend fun setVideoContainer(container: VideoContainer) = Unit
+        override suspend fun setAutoConvert(enabled: Boolean) = Unit
         override suspend fun setLastChoice(choice: FormatChoice) = Unit
         override suspend fun setNotificationPermissionAsked() {
             prefsFlow.value = prefsFlow.value.copy(notificationPermissionAsked = true)

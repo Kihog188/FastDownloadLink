@@ -1,5 +1,6 @@
 package com.fdv.videodownloader.core.data.pixeldrain
 
+import com.fdv.videodownloader.core.model.ArchiveNames
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
 import com.fdv.videodownloader.core.model.LinkContent
@@ -51,6 +52,11 @@ internal object PixeldrainMapper {
         return mime.startsWith("video/") || mime.startsWith("audio/")
     }
 
+    private fun PixeldrainFileDto.archiveType(): String? = ArchiveNames.typeOf(name, mimeType)
+
+    /** The name decides first: hosts often report archives as plain binary data. */
+    private fun PixeldrainFileDto.isSupported(): Boolean = archiveType() != null || isMedia()
+
     private fun PixeldrainFileDto.isDownloadable(): Boolean = canDownload && availability.isEmpty()
 
     private fun PixeldrainFileDto.hasValidId(): Boolean = VALID_ID.matches(id)
@@ -58,36 +64,35 @@ internal object PixeldrainMapper {
     private fun PixeldrainFileDto.limitDetail(): String =
         "pixeldrain file=$id can_download=$canDownload availability=$availability message=$availabilityMessage"
 
-    /** @throws FdvException UNSUPPORTED_FILE (not video/audio) or RATE_LIMITED (download refused). */
+    /** @throws FdvException UNSUPPORTED_FILE (not video, audio or an archive) or RATE_LIMITED (download refused). */
     fun file(dto: PixeldrainFileDto): MediaInfo {
         if (!dto.hasValidId()) throw FdvException(ErrorCode.UNKNOWN, "pixeldrain file has an invalid id")
-        if (!dto.isMedia()) throw FdvException(ErrorCode.UNSUPPORTED_FILE, "pixeldrain file=${dto.id} mime=${dto.mimeType}")
+        if (!dto.isSupported()) throw FdvException(ErrorCode.UNSUPPORTED_FILE, "pixeldrain file=${dto.id} mime=${dto.mimeType}")
         if (!dto.isDownloadable()) throw FdvException(ErrorCode.RATE_LIMITED, dto.limitDetail())
         return dto.toMediaInfo()
     }
 
     /**
-     * Keeps downloadable video/audio files in API order. Files with an empty or malformed id are dropped and
+     * Keeps downloadable video/audio files and every archive in API order. Files with an empty or malformed id are dropped and
      * a repeated id keeps only its first occurrence, so every row has a unique key.
-     * Files with a non-empty `availability` (e.g. captcha required) are hidden, as are files with
-     * `can_download: false`.
-     * @throws FdvException NO_MEDIA_IN_LIST, RATE_LIMITED (media present but none downloadable), or the
+     * Video/audio files with a non-empty `availability` (e.g. captcha required) or `can_download: false` are
+     * hidden. Such archives stay, marked as not available: a set with a missing part cannot be extracted.
+     * @throws FdvException NO_MEDIA_IN_LIST, RATE_LIMITED (supported files present but none downloadable), or the
      *   [failure] mapping when the body says `success: false`.
      */
     fun list(dto: PixeldrainListDto, requestedId: String): LinkContent {
         if (!dto.success) throw failure(PixeldrainResponse.Failure(200, "not_found", null), "list=$requestedId")
-        val media = dto.files.filter { it.hasValidId() && it.isMedia() }.distinctBy { it.id }
-        if (media.isEmpty()) {
+        val supported = dto.files.filter { it.hasValidId() && it.isSupported() }.distinctBy { it.id }
+        if (supported.isEmpty()) {
             throw FdvException(ErrorCode.NO_MEDIA_IN_LIST, "pixeldrain list=$requestedId files=${dto.files.size}")
         }
-        val downloadable = media.filter { it.isDownloadable() }
-        if (downloadable.isEmpty()) {
+        if (supported.none { it.isDownloadable() }) {
             throw FdvException(
                 ErrorCode.RATE_LIMITED,
-                "pixeldrain list=$requestedId " + media.first().limitDetail(),
+                "pixeldrain list=$requestedId " + supported.first().limitDetail(),
             )
         }
-        val items = downloadable.map { it.toMediaInfo() }
+        val items = supported.filter { it.isDownloadable() || it.archiveType() != null }.map { it.toMediaInfo() }
         if (items.size == 1) return LinkContent.Single(items.single())
         val listId = dto.id.takeIf { VALID_ID.matches(it) } ?: requestedId
         return LinkContent.FileList(
@@ -100,17 +105,10 @@ internal object PixeldrainMapper {
         )
     }
 
+    /** Refusal of an info or list request. Nothing is queued yet, so a locked file counts as a limit. */
     fun failure(response: PixeldrainResponse.Failure, what: String): FdvException {
-        val code = when {
-            response.httpCode == 404 || response.value == "not_found" -> ErrorCode.PRIVATE_OR_REMOVED
-            response.httpCode == 429 || response.httpCode == 403 -> ErrorCode.RATE_LIMITED
-            response.httpCode in 500..599 -> ErrorCode.NETWORK
-            else -> ErrorCode.UNKNOWN
-        }
-        return FdvException(
-            code,
-            "pixeldrain $what http=${response.httpCode} value=${response.value} message=${response.message}",
-        )
+        val code = errorCodeFor(response)
+        return FdvException(if (code == ErrorCode.FILE_LOCKED) ErrorCode.RATE_LIMITED else code, response.logDetail(what))
     }
 
     /** Transport / parsing failures of the API call. */
@@ -124,6 +122,8 @@ internal object PixeldrainMapper {
     }
 
     private fun PixeldrainFileDto.toMediaInfo(): MediaInfo {
+        val archiveType = archiveType()
+        if (archiveType != null) return toArchiveInfo(archiveType)
         val nameExt = name.substringAfterLast('.', "").lowercase()
         val isMediaExt = nameExt in MediaExtensions.VIDEO || nameExt in MediaExtensions.AUDIO
         val title = (if (isMediaExt) name.dropLast(nameExt.length + 1) else name).trim().ifBlank { id }
@@ -156,6 +156,25 @@ internal object PixeldrainMapper {
             engineUrl = engineUrl(id),
         )
     }
+
+    /** Keeps the full name: the parts of a set are only recognized by it. */
+    private fun PixeldrainFileDto.toArchiveInfo(type: String) = MediaInfo(
+        id = id,
+        extractorKey = EXTRACTOR_KEY,
+        webpageUrl = canonicalUrl(id),
+        platform = Platform.PIXELDRAIN,
+        title = name.ifBlank { id },
+        uploader = null,
+        thumbnailUrl = null,
+        durationSeconds = null,
+        formats = emptyList(),
+        directFile = true,
+        fileSizeBytes = size.takeIf { it > 0 },
+        canonicalUrl = canonicalUrl(id),
+        engineUrl = engineUrl(id),
+        archiveType = type,
+        available = isDownloadable(),
+    )
 
     /**
      * `thumbnail_href` is relative to the API root ("/file/<id>/thumbnail" -> "https://pixeldrain.com/api/file/<id>/thumbnail").

@@ -47,6 +47,8 @@ data class ActiveItemUi(
     val errorCode: ErrorCode?,
     /** At most one inline text button. Computed by the ViewModel. */
     val inlineAction: InlineAction?,
+    /** "ZIP", "RAR"...: shown in the thumbnail frame; [title] is then the full file name. null = video/audio. */
+    val archiveType: String? = null,
 )
 
 /** Inline button of a stopped row. Trailing `close` = cancel (running) or remove (stopped). */
@@ -82,6 +84,8 @@ data class CompletedItemUi(
     val fileSizeBytes: Long?,
     /** Dimmed row with "File not found"; its menu only has "Copy link" and "Delete". */
     val fileMissing: Boolean,
+    /** "ZIP", "RAR"...: shown in the thumbnail frame; [title] is then the full file name. null = video/audio. */
+    val archiveType: String? = null,
 )
 
 sealed interface DownloadsDialog {

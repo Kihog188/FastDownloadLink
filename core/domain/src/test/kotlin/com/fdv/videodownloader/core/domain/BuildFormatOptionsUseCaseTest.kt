@@ -40,6 +40,18 @@ class BuildFormatOptionsUseCaseTest {
     )
 
     @Test
+    fun `an archive has one original row outside the groups whatever the last choice was`() {
+        val archive = info(emptyList()).copy(archiveType = "ZIP", fileSizeBytes = 42, directFile = true)
+        listOf(null, FormatChoice.Audio(AudioContainer.MP3), FormatChoice.Video(720)).forEach { last ->
+            val options = build(archive, last)
+            assertEquals(FormatOption(FormatChoice.Original, 42), options.file)
+            assertTrue(options.video.isEmpty() && options.audio.isEmpty())
+            assertEquals(FormatChoice.Original, options.preselected)
+        }
+        assertNull(build(info(youtubeLike), null).file)
+    }
+
+    @Test
     fun `video heights are capped at 1080, distinct and descending`() {
         val options = build(info(youtubeLike), lastChoice = null)
         assertEquals(

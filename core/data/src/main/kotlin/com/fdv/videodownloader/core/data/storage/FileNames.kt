@@ -106,6 +106,50 @@ object FileNames {
         else -> if (isAudio) "audio/*" else "video/*"
     }
 
+    /** For opening and sharing an archive of [type] ("ZIP", "RAR"...). [systemType] maps an extension or returns null. */
+    fun archiveMimeType(type: String, systemType: (String) -> String?): String {
+        val ext = type.lowercase(Locale.ROOT)
+        return systemType(ext) ?: when (ext) {
+            "zip" -> "application/zip"
+            "rar" -> "application/vnd.rar"
+            "7z" -> "application/x-7z-compressed"
+            "tar" -> "application/x-tar"
+            "gz", "tgz" -> "application/gzip"
+            "bz2" -> "application/x-bzip2"
+            "xz" -> "application/x-xz"
+            "zst" -> "application/zstd"
+            else -> BINARY_MIME
+        }
+    }
+
+    /** Folders tried for a file whose name must not change, relative to the first one: "", "1", "2"… */
+    val numberedFolders: List<String> = listOf("") + (1..99).map { it.toString() }
+
+    /** Whether the system stored [requested] as "<name> (n)<ext>" because the name was taken. */
+    fun isNumberedCopy(requested: String, actual: String): Boolean =
+        actual != requested && COPY_NUMBER.findAll(actual).any { actual.removeRange(it.range) == requested }
+
+    /**
+     * Moves an entry that is stored as [actual] until it is called [name]: first in its own folder when the name
+     * was only changed, then through every later folder of [numberedFolders] while the name is taken.
+     * @param rename asks for [name] in a folder and returns the resulting name, null when that failed.
+     * @return the final name.
+     */
+    fun restoreName(name: String, actual: String, folderIndex: Int, rename: (folder: String) -> String?): String {
+        if (actual == name) return actual
+        var current = actual
+        val first = if (isNumberedCopy(name, actual)) folderIndex + 1 else folderIndex
+        for (folder in numberedFolders.drop(first)) {
+            current = rename(folder) ?: current
+            if (!isNumberedCopy(name, current)) break
+        }
+        return current
+    }
+
+    private val COPY_NUMBER = Regex(""" \(\d+\)""")
+
+    const val BINARY_MIME = "application/octet-stream"
+
     fun utf8Length(text: String): Int {
         var bytes = 0
         var i = 0

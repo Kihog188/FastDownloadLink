@@ -272,14 +272,16 @@ class HomeViewModel @Inject constructor(
                 thumbnailUrl = info.thumbnailUrl,
                 durationSeconds = info.durationSeconds,
                 sizeBytes = info.fileSizeBytes,
+                archiveType = info.archiveType,
             ),
         )
         is LinkContent.FileList -> HomeResult.ListPreview(
             ListPreviewUi(
                 title = list.title,
                 thumbnailUrl = list.thumbnailUrl,
-                fileCount = list.items.size,
+                fileCount = list.fileCount,
                 totalBytes = list.totalBytes,
+                archiveType = if (list.thumbnailUrl == null) list.items.firstNotNullOfOrNull { it.archiveType } else null,
             ),
         )
     }
@@ -334,13 +336,20 @@ class HomeViewModel @Inject constructor(
             val built = buildFormatOptions(info, last)
             options = built
             state.update {
-                it.copy(formatSheet = FormatSheetState(built.video, built.audio, selected = built.preselected))
+                it.copy(
+                    formatSheet = FormatSheetState(
+                        videoOptions = built.video,
+                        audioOptions = built.audio,
+                        selected = built.preselected,
+                        fileOption = built.file,
+                    ),
+                )
             }
         }
     }
 
     private fun estimateFor(choice: FormatChoice): Long? =
-        options?.let { (it.video + it.audio).firstOrNull { o -> o.choice == choice }?.estimatedBytes }
+        options?.let { (it.video + it.audio + listOfNotNull(it.file)).firstOrNull { o -> o.choice == choice }?.estimatedBytes }
 
     private fun confirmDownload() {
         val sheet = state.value.formatSheet ?: return
@@ -352,7 +361,8 @@ class HomeViewModel @Inject constructor(
             when (val blocked = enqueueDownload.precheck(info, choice, estimateFor(choice), force = false)) {
                 is EnqueueResult.AlreadyDownloaded -> {
                     pendingChoice = choice
-                    state.update { it.copy(formatSheet = null, dialog = HomeDialog.AlreadyDownloaded(blocked.itemId)) }
+                    val dialog = HomeDialog.AlreadyDownloaded(blocked.itemId, isArchive = info.archiveType != null)
+                    state.update { it.copy(formatSheet = null, dialog = dialog) }
                 }
                 EnqueueResult.NotEnoughSpace -> state.update {
                     it.copy(formatSheet = it.formatSheet?.copy(notEnoughSpace = true, submitting = false))
@@ -401,7 +411,8 @@ class HomeViewModel @Inject constructor(
                 is EnqueueResult.Enqueued -> onEnqueued()
                 is EnqueueResult.AlreadyDownloaded -> {
                     pendingChoice = choice
-                    state.update { it.copy(formatSheet = null, dialog = HomeDialog.AlreadyDownloaded(result.itemId)) }
+                    val dialog = HomeDialog.AlreadyDownloaded(result.itemId, isArchive = info.archiveType != null)
+                    state.update { it.copy(formatSheet = null, dialog = dialog) }
                 }
                 EnqueueResult.NotEnoughSpace -> state.update {
                     it.copy(formatSheet = it.formatSheet?.copy(notEnoughSpace = true, submitting = false))

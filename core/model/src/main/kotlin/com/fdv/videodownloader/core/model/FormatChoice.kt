@@ -16,6 +16,9 @@ sealed interface FormatChoice {
 
 enum class AudioContainer { M4A, MP3 }
 
+/** Container of a [FormatChoice.Video] download. Audio and Original ignore it. Stored by name. */
+enum class VideoContainer { MP4, MKV }
+
 data class FormatOption(
     val choice: FormatChoice,
     val estimatedBytes: Long?,
@@ -27,4 +30,6 @@ data class FormatOptions(
     /** M4A then MP3, or a single [FormatChoice.Original]. */
     val audio: List<FormatOption>,
     val preselected: FormatChoice,
+    /** The only row of an archive; [video] and [audio] are then empty. */
+    val file: FormatOption? = null,
 )

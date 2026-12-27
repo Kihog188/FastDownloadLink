@@ -36,6 +36,32 @@ class OutputFileTest {
     }
 
     @Test
+    fun `an mkv beside its complete source is an unfinished remux`() {
+        file("abc.mp4", 1_000)
+        val mkv = file("abc.mkv", 2_000)
+        assertEquals(mkv, YoutubeDlEngine.leftoverRemux(tmp.root))
+    }
+
+    @Test
+    fun `an mkv without a complete source is kept`() {
+        file("abc.mkv", 2_000)
+        assertNull(YoutubeDlEngine.leftoverRemux(tmp.root))
+        // Streams of a merge, a partial download and another item are not the source of a remux.
+        file("abc.f137.mp4", 1_000)
+        file("abc.f140.m4a", 1_000)
+        file("abc.mp4.part", 1_000)
+        file("xyz.mp4", 1_000)
+        assertNull(YoutubeDlEngine.leftoverRemux(tmp.root))
+    }
+
+    @Test
+    fun `no mkv means nothing to clean`() {
+        file("abc.mp4", 1_000)
+        assertNull(YoutubeDlEngine.leftoverRemux(tmp.root))
+        assertNull(YoutubeDlEngine.leftoverRemux(File(tmp.root, "missing")))
+    }
+
+    @Test
     fun `text responses and files without extension are non-media`() {
         listOf("abc.html", "abc.HTM", "abc.json", "abc.txt", "abc.php", "abc").forEach {
             assertTrue(it, YoutubeDlEngine.isNonMediaOutput(File(it)))

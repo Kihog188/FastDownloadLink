@@ -40,13 +40,22 @@ class OkHttpPixeldrainApi @Inject constructor(
     override suspend fun list(id: String): PixeldrainResponse<PixeldrainListDto> =
         get("${PixeldrainApi.BASE_URL}/api/list/$id", PixeldrainListDto.serializer())
 
+    override suspend fun probeFile(id: String): PixeldrainResponse<Unit> {
+        val request = Request.Builder().url("${PixeldrainApi.BASE_URL}/api/file/$id").header("Range", "bytes=0-0").build()
+        // A server that ignores the range answers with the whole file: only the body of an error is read.
+        val (code, body) = client.newCall(request).await(readBody = { !it.isSuccessful })
+        return if (code in 200..299) PixeldrainResponse.Success(Unit) else failure(code, body)
+    }
+
     private suspend fun <T> get(url: String, deserializer: DeserializationStrategy<T>): PixeldrainResponse<T> {
         val request = Request.Builder().url(url).get().build()
         val (code, body) = client.newCall(request).await()
         return withContext(ioDispatcher) { parse(code, body, deserializer) }
     }
 
-    private suspend fun Call.await(): Pair<Int, String> = suspendCancellableCoroutine { continuation ->
+    private suspend fun Call.await(
+        readBody: (Response) -> Boolean = { true },
+    ): Pair<Int, String> = suspendCancellableCoroutine { continuation ->
         continuation.invokeOnCancellation { cancel() }
         enqueue(
             object : Callback {
@@ -57,7 +66,7 @@ class OkHttpPixeldrainApi @Inject constructor(
                 override fun onResponse(call: Call, response: Response) {
                     // Anything thrown here would escape on OkHttp's dispatcher thread and leave the caller suspended.
                     val result = try {
-                        response.use { it.code to (it.body?.readLimited(MAX_BODY_BYTES) ?: "") }
+                        response.use { it.code to (if (readBody(it)) it.body?.readLimited(MAX_BODY_BYTES).orEmpty() else "") }
                     } catch (e: Throwable) {
                         if (!continuation.isCancelled) continuation.resumeWithException(e)
                         return
@@ -89,7 +98,7 @@ class OkHttpPixeldrainApi @Inject constructor(
             return PixeldrainResponse.Success(json.decodeFromString(deserializer, body))
         }
 
-        private fun failure(code: Int, body: String): PixeldrainResponse.Failure {
+        internal fun failure(code: Int, body: String): PixeldrainResponse.Failure {
             val error = runCatching {
                 val element = json.parseToJsonElement(body)
                 if (element !is JsonObject) null else json.decodeFromJsonElement(PixeldrainErrorDto.serializer(), element)

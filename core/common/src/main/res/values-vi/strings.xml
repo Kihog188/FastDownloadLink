@@ -28,7 +28,7 @@
     <string name="error_unknown">Đã xảy ra lỗi</string>
     <string name="error_rate_limited">Đang bị giới hạn lượt tải, thử lại sau</string>
     <string name="error_unsupported_file">Chưa hỗ trợ loại file này</string>
-    <string name="error_no_media_in_list">Danh sách không có video hoặc âm thanh</string>
+    <string name="error_no_media_in_list">Danh sách không có file được hỗ trợ</string>
 
     <string name="quality_original">Gốc</string>
 

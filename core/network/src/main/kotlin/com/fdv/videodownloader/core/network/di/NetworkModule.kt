@@ -1,7 +1,9 @@
 package com.fdv.videodownloader.core.network.di
 
 import com.fdv.videodownloader.core.network.OkHttpPixeldrainApi
+import com.fdv.videodownloader.core.network.OkHttpResumableClient
 import com.fdv.videodownloader.core.network.PixeldrainApi
+import com.fdv.videodownloader.core.network.ResumableHttpClient
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -18,6 +20,10 @@ abstract class NetworkModule {
     @Binds
     @Singleton
     abstract fun bindPixeldrainApi(impl: OkHttpPixeldrainApi): PixeldrainApi
+
+    @Binds
+    @Singleton
+    abstract fun bindResumableHttpClient(impl: OkHttpResumableClient): ResumableHttpClient
 
     companion object {
         /**

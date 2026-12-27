@@ -231,6 +231,58 @@ class DownloadItemDaoTest {
     }
 
     @Test
+    fun aLockedFileDoesNotBlock() = runBlocking {
+        val locked = dao.insert(pixeldrain("locked"))
+        val waiting = dao.insert(pixeldrain("next"))
+        dao.claim(locked, now = 1)
+        dao.markFailed(locked, "FILE_LOCKED", null)
+        assertFalse(dao.hasRateLimitBarrier(excludingId = 0))
+        assertEquals(waiting, dao.nextQueued()?.id)
+        assertEquals(1, dao.claim(waiting, now = 2))
+        assertEquals(1, dao.requeue(locked))
+    }
+
+    @Test
+    fun hasOtherUnfinished_looksAtTheSameUrlOnly() = runBlocking {
+        val url = "https://youtu.be/abc"
+        val first = dao.insert(row())
+        dao.insert(row(mediaId = "other"))
+        assertFalse(dao.hasOtherUnfinished(url, first))
+        val second = dao.insert(row(height = 720))
+        assertTrue(dao.hasOtherUnfinished(url, first))
+        dao.claim(second, 1)
+        assertTrue(dao.hasOtherUnfinished(url, first))
+        dao.markFailed(second, "NETWORK", null)
+        assertTrue(dao.hasOtherUnfinished(url, first))
+        dao.requeue(second)
+        dao.markCanceled(second)
+        assertFalse(dao.hasOtherUnfinished(url, first))
+    }
+
+    @Test
+    fun getQueuedUrls_areDistinct() = runBlocking {
+        dao.insert(row())
+        dao.insert(row(height = 720))
+        val running = dao.insert(row(mediaId = "r"))
+        dao.claim(running, 1)
+        assertEquals(listOf("https://youtu.be/abc"), dao.getQueuedUrls())
+    }
+
+    @Test
+    fun requeueKeepsContainerAndArchiveType() = runBlocking {
+        val id = dao.insert(row().copy(videoContainer = "MKV", archiveType = "ZIP"))
+        dao.claim(id, 1)
+        dao.markFailed(id, "NETWORK", null)
+        dao.requeue(id)
+        assertEquals("MKV", dao.get(id)?.videoContainer)
+        dao.claim(id, 2)
+        dao.markCompleted(id, "content://m/1", "a.mkv", "video/x-matroska", 10, 3)
+        dao.requeueCompleted(id)
+        assertEquals("MKV", dao.get(id)?.videoContainer)
+        assertEquals("ZIP", dao.get(id)?.archiveType)
+    }
+
+    @Test
     fun barrierExcludesTheGivenRow() = runBlocking {
         val limited = dao.insert(pixeldrain("limited", status = "FAILED", errorCode = "RATE_LIMITED"))
         assertFalse(dao.hasRateLimitBarrier(excludingId = limited))

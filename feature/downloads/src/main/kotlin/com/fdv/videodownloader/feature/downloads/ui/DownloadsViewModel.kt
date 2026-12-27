@@ -240,6 +240,7 @@ class DownloadsViewModel @Inject constructor(
             etaSeconds = if (downloading) progress?.etaSeconds else null,
             errorCode = if (item.status == DownloadStatus.FAILED) item.errorCode ?: ErrorCode.UNKNOWN else null,
             inlineAction = inlineAction(item, update, storageMissing),
+            archiveType = item.archiveType,
         )
     }
 
@@ -257,7 +258,16 @@ class DownloadsViewModel @Inject constructor(
                 CompletedGroup(
                     day = label,
                     items = items.map {
-                        CompletedItemUi(it.id, it.title, it.platform, it.thumbnailUrl, it.choice, it.fileSizeBytes, it.fileMissing)
+                        CompletedItemUi(
+                            id = it.id,
+                            title = it.title,
+                            platform = it.platform,
+                            thumbnailUrl = it.thumbnailUrl,
+                            choice = it.choice,
+                            fileSizeBytes = it.fileSizeBytes,
+                            fileMissing = it.fileMissing,
+                            archiveType = it.archiveType,
+                        )
                     },
                 )
             }
@@ -271,7 +281,7 @@ class DownloadsViewModel @Inject constructor(
 
         /**
          * One inline button per stopped row. FAILED follows the same rules as Home:
-         * codes that cannot succeed on a retry (login, private, geo, DRM, live, unsupported, no space) get no
+         * codes that cannot succeed on a retry (login, private, geo, DRM, live, unsupported) get no
          * button, only the trailing close. A FAILED row without a code counts as UNKNOWN (Retry).
          */
         internal fun inlineAction(item: DownloadItem, update: EngineUpdateState, storageMissing: Boolean): InlineAction? =

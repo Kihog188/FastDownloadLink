@@ -24,6 +24,7 @@ import com.fdv.videodownloader.core.model.MediaFormat
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.MediaList
 import com.fdv.videodownloader.core.model.Platform
+import com.fdv.videodownloader.core.model.VideoContainer
 import com.fdv.videodownloader.feature.home.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -67,6 +68,8 @@ class HomeViewModelTest {
     private val prefsFlow = MutableStateFlow(UserPreferences(null, false, false, 2))
     private val prefs = object : UserPreferencesRepository {
         override val preferences = prefsFlow
+        override suspend fun setVideoContainer(container: VideoContainer) = Unit
+        override suspend fun setAutoConvert(enabled: Boolean) = Unit
         override suspend fun setLastChoice(choice: FormatChoice) = Unit
         override suspend fun setNotificationPermissionAsked() {
             prefsFlow.value = prefsFlow.value.copy(notificationPermissionAsked = true)
@@ -522,5 +525,60 @@ class HomeViewModelTest {
             HomeResult.Error(ErrorCode.NO_MEDIA_IN_LIST, ErrorActions(showUpdateEngine = false, showRetry = false)),
             vm.state.result,
         )
+    }
+
+    private fun archive(id: String, size: Long, thumbnail: String? = null, available: Boolean = true) = MediaInfo(
+        id = id, extractorKey = "Pixeldrain", webpageUrl = "https://pixeldrain.com/u/$id", platform = Platform.PIXELDRAIN,
+        title = "Sample set.part1.rar", uploader = null, thumbnailUrl = thumbnail, durationSeconds = null,
+        formats = emptyList(), directFile = true, fileSizeBytes = size,
+        canonicalUrl = "https://pixeldrain.com/u/$id", engineUrl = "https://pixeldrain.com/api/file/$id",
+        archiveType = "RAR", available = available,
+    )
+
+    @Test
+    fun `archive has one file row and its duplicate dialog uses the file wording`() = runTest {
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.Single(archive("Arch0001", 5_000))
+        coEvery { enqueue.precheck(any(), FormatChoice.Original, 5_000L, false) } returns EnqueueResult.AlreadyDownloaded(9)
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/u/Arch0001"))
+        vm.onEvent(HomeEvent.Submit)
+        val preview = (vm.state.result as HomeResult.Preview).media
+        assertEquals("RAR", preview.archiveType)
+        assertEquals("Sample set.part1.rar", preview.title)
+
+        vm.onEvent(HomeEvent.OpenFormatSheet)
+        val sheet = vm.state.formatSheet!!
+        assertTrue(sheet.videoOptions.isEmpty() && sheet.audioOptions.isEmpty())
+        assertEquals(FormatChoice.Original, sheet.fileOption?.choice)
+        assertEquals(5_000L, sheet.fileOption?.estimatedBytes)
+
+        // The size of the file row reaches the space check (see the stub above).
+        vm.onEvent(HomeEvent.ConfirmDownload)
+        assertEquals(HomeDialog.AlreadyDownloaded(9, isArchive = true), vm.state.dialog)
+    }
+
+    @Test
+    fun `list of archives shows the type and counts only files that can be downloaded`() = runTest {
+        val list = MediaList(
+            "ListId02", "Set", Platform.PIXELDRAIN,
+            listOf(archive("a", 100), archive("b", 200, available = false), archive("c", 300)),
+        )
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.FileList(list)
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/l/ListId02"))
+        vm.onEvent(HomeEvent.Submit)
+        assertEquals(HomeResult.ListPreview(ListPreviewUi("Set", null, 2, 400, "RAR")), vm.state.result)
+    }
+
+    @Test
+    fun `mixed list with a media thumbnail shows no archive type`() = runTest {
+        val list = MediaList("ListId03", "Mix", Platform.PIXELDRAIN, listOf(archive("a", 100), pixeldrainFile("b", 200)))
+        coEvery { mediaRepo.fetch(any()) } returns LinkContent.FileList(list)
+        val vm = viewModel()
+        vm.onEvent(HomeEvent.InputChanged("https://pixeldrain.com/l/ListId03"))
+        vm.onEvent(HomeEvent.Submit)
+        val preview = (vm.state.result as HomeResult.ListPreview).list
+        assertNull(preview.archiveType)
+        assertEquals("https://pixeldrain.com/api/file/b/thumbnail", preview.thumbnailUrl)
     }
 }

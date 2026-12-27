@@ -34,6 +34,7 @@ import com.fdv.videodownloader.core.common.ui.labelRes
 import com.fdv.videodownloader.core.common.ui.messageRes
 import com.fdv.videodownloader.core.designsystem.component.FdvDialog
 import com.fdv.videodownloader.core.designsystem.component.FdvDialogText
+import com.fdv.videodownloader.core.designsystem.component.FdvFileType
 import com.fdv.videodownloader.core.designsystem.component.FdvLinkField
 import com.fdv.videodownloader.core.designsystem.component.FdvPrimaryButton
 import com.fdv.videodownloader.core.designsystem.component.FdvSkeletonBlock
@@ -137,7 +138,7 @@ fun HomeScreen(
         FormatSheet(state = sheet, onEvent = onEvent)
     }
 
-    when (uiState.dialog) {
+    when (val dialog = uiState.dialog) {
         is HomeDialog.AlreadyDownloaded -> FdvDialog(
             onDismissRequest = { onEvent(HomeEvent.DismissDialog) },
             confirmText = stringResource(R.string.home_action_download_again),
@@ -148,7 +149,15 @@ fun HomeScreen(
             confirmTestTag = HomeTestTags.DIALOG_DOWNLOAD_AGAIN,
             dismissTestTag = HomeTestTags.DIALOG_OPEN,
         ) {
-            FdvDialogText(stringResource(R.string.home_dialog_already_downloaded))
+            FdvDialogText(
+                stringResource(
+                    if (dialog.isArchive) {
+                        R.string.home_dialog_already_downloaded_file
+                    } else {
+                        R.string.home_dialog_already_downloaded
+                    },
+                ),
+            )
         }
         null -> Unit
     }
@@ -198,6 +207,7 @@ private fun PreviewContent(
     ).joinToString(META_SEPARATOR)
     PreviewBlock(
         thumbnailUrl = media.thumbnailUrl,
+        archiveType = media.archiveType,
         title = media.title,
         meta = meta,
         onDownload = onDownload,
@@ -217,6 +227,7 @@ private fun ListPreviewContent(
     ).joinToString(META_SEPARATOR)
     PreviewBlock(
         thumbnailUrl = list.thumbnailUrl,
+        archiveType = list.archiveType,
         title = list.title,
         meta = meta,
         onDownload = onDownload,
@@ -224,10 +235,11 @@ private fun ListPreviewContent(
     )
 }
 
-/** Thumbnail 16:9, title (max 2 lines), optional meta line, primary "Download". */
+/** Thumbnail 16:9 (or the type of an archive), title (max 2 lines), optional meta line, primary "Download". */
 @Composable
 private fun PreviewBlock(
     thumbnailUrl: String?,
+    archiveType: String?,
     title: String,
     meta: String,
     onDownload: () -> Unit,
@@ -241,7 +253,9 @@ private fun PreviewBlock(
                 .fillMaxWidth()
                 .aspectRatio(THUMBNAIL_RATIO),
         ) {
-            if (thumbnailUrl != null) {
+            if (archiveType != null) {
+                FdvFileType(text = archiveType, style = MaterialTheme.typography.titleLarge)
+            } else if (thumbnailUrl != null) {
                 AsyncImage(
                     model = thumbnailUrl,
                     contentDescription = null, // the title right below says what it is
@@ -415,6 +429,15 @@ private val samplePixeldrainFile = MediaPreview(
     sizeBytes = 163_000_000,
 )
 
+private val sampleArchive = MediaPreview(
+    title = "Sample archive.zip",
+    uploader = null,
+    thumbnailUrl = null,
+    durationSeconds = null,
+    sizeBytes = 1_800_000_000,
+    archiveType = "ZIP",
+)
+
 private val sampleList = ListPreviewUi(
     title = "Sample list 2024",
     thumbnailUrl = null,
@@ -531,6 +554,33 @@ private fun HomePixeldrainFilePreview() = FdvPreviewSurface {
             input = "https://pixeldrain.com/u/AbCd1234",
             platform = Platform.PIXELDRAIN,
             result = HomeResult.Preview(samplePixeldrainFile),
+        ),
+        onEvent = {},
+    )
+}
+
+@FdvPreviews
+@Composable
+private fun HomeArchivePreview() = FdvPreviewSurface {
+    HomeScreen(
+        uiState = HomeUiState(
+            input = "https://pixeldrain.com/u/AbCd1234",
+            platform = Platform.PIXELDRAIN,
+            result = HomeResult.Preview(sampleArchive),
+        ),
+        onEvent = {},
+    )
+}
+
+@FdvPreviews
+@Composable
+private fun HomeArchiveAlreadyDownloadedPreview() = FdvPreviewSurface {
+    HomeScreen(
+        uiState = HomeUiState(
+            input = "https://pixeldrain.com/u/AbCd1234",
+            platform = Platform.PIXELDRAIN,
+            result = HomeResult.Preview(sampleArchive),
+            dialog = HomeDialog.AlreadyDownloaded(itemId = 1, isArchive = true),
         ),
         onEvent = {},
     )

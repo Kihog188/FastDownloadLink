@@ -4,6 +4,7 @@ import com.fdv.videodownloader.core.model.DownloadProgress
 import com.fdv.videodownloader.core.model.EngineState
 import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.MediaInfo
+import com.fdv.videodownloader.core.model.VideoContainer
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,10 +20,14 @@ interface DownloadEngine {
     suspend fun initialize()
 
     /**
-     * Runs `yt-dlp -J` for [url]. Waits for [EngineState.READY] first.
+     * Runs `yt-dlp -J` for [url]. Waits for [EngineState.READY] first. The result is kept for a short time so
+     * that [download] of the same URL can start without extracting again.
      * @throws com.fdv.videodownloader.core.model.FdvException with a mapped error code.
      */
     suspend fun fetchInfo(url: String): MediaInfo
+
+    /** Longest time [fetchInfo] may take for [url] once the engine is ready, over all its attempts. */
+    fun infoTimeoutMs(url: String): Long = 30_000L
 
     /**
      * Cold flow that runs one download. Cancelling the collector must kill the yt-dlp process
@@ -30,6 +35,9 @@ interface DownloadEngine {
      * thrown as [com.fdv.videodownloader.core.model.FdvException].
      */
     fun download(request: EngineDownloadRequest): Flow<EngineDownloadEvent>
+
+    /** Forgets what [fetchInfo] kept for [url], once no download needs it any more. */
+    suspend fun discardInfo(url: String) {}
 
     suspend fun version(): String?
 
@@ -48,7 +56,12 @@ data class EngineDownloadRequest(
     val rateLimitSignals: Boolean = false,
     /** [url] is known to be one plain file (file host API), not a page or a stream manifest. */
     val directFile: Boolean = false,
-)
+    /** Only used by [FormatChoice.Video]. */
+    val container: VideoContainer = VideoContainer.MP4,
+) {
+    /** File host downloads never go through [DownloadEngine.fetchInfo] and always start from [url]. */
+    internal val canUseSavedInfo: Boolean get() = !directFile && !rateLimitSignals
+}
 
 sealed interface EngineDownloadEvent {
     data class Progress(val progress: DownloadProgress) : EngineDownloadEvent

@@ -16,15 +16,18 @@ enum class ErrorCode(
     EXTRACTOR_ERROR(retryable = true, suggestsEngineUpdate = true),
     NETWORK(retryable = true, suggestsEngineUpdate = false),
     TIMEOUT(retryable = true, suggestsEngineUpdate = false),
-    NO_SPACE(retryable = false, suggestsEngineUpdate = false),
+    /** Retryable: a file that finished downloading is kept, so a retry only repeats the save. */
+    NO_SPACE(retryable = true, suggestsEngineUpdate = false),
     STORAGE_PERMISSION_DENIED(retryable = false, suggestsEngineUpdate = false),
     POSTPROCESS_ERROR(retryable = true, suggestsEngineUpdate = false),
     UNKNOWN(retryable = true, suggestsEngineUpdate = true),
     /** The source refuses downloads for now (HTTP 429/403, captcha page, availability flag). */
     RATE_LIMITED(retryable = true, suggestsEngineUpdate = false),
-    /** A file-host item that is neither video nor audio. */
+    /** The source refuses this one file (captcha, direct download blocked). Never holds back other rows. */
+    FILE_LOCKED(retryable = true, suggestsEngineUpdate = false),
+    /** A file-host item that is not video, audio or a supported archive. */
     UNSUPPORTED_FILE(retryable = false, suggestsEngineUpdate = false),
-    /** A file list without any video/audio file. Never stored on a queue row. */
+    /** A file list without any supported file. Never stored on a queue row. */
     NO_MEDIA_IN_LIST(retryable = false, suggestsEngineUpdate = false),
 }
 

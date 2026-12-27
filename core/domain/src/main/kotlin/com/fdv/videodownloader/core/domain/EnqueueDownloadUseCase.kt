@@ -4,6 +4,7 @@ import com.fdv.videodownloader.core.data.log.ErrorLogStore
 import com.fdv.videodownloader.core.data.repository.DownloadRepository
 import com.fdv.videodownloader.core.data.repository.UserPreferencesRepository
 import com.fdv.videodownloader.core.data.scheduler.DownloadScheduler
+import com.fdv.videodownloader.core.data.storage.SpaceNeeds
 import com.fdv.videodownloader.core.data.storage.StorageInfo
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FdvException
@@ -11,6 +12,7 @@ import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.MediaInfo
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 
 sealed interface EnqueueResult {
     data class Enqueued(val itemId: Long) : EnqueueResult
@@ -18,7 +20,7 @@ sealed interface EnqueueResult {
     /** Same media + same choice already finished and the file still exists. */
     data class AlreadyDownloaded(val itemId: Long) : EnqueueResult
 
-    /** Estimated size > free space. Nothing inserted. */
+    /** The temporary and the saved copy do not fit together. Nothing inserted. */
     data object NotEnoughSpace : EnqueueResult
 }
 
@@ -41,15 +43,16 @@ class EnqueueDownloadUseCase @Inject constructor(
         if (!force) {
             downloadRepository.findCompletedDuplicate(info, choice)?.let { return EnqueueResult.AlreadyDownloaded(it.id) }
         }
-        if (estimatedBytes != null && estimatedBytes > storageInfo.freeBytes()) return EnqueueResult.NotEnoughSpace
+        if (estimatedBytes != null && !storageInfo.fits(SpaceNeeds.single(estimatedBytes))) return EnqueueResult.NotEnoughSpace
         return null
     }
 
     /**
      * @throws FdvException when inserting / starting fails; the failure is already written to ErrorLogStore.
      *
-     * Runs [precheck] (skipped when [initialError] is set), saves the choice for next time, inserts the row and
-     * starts the queue. With [initialError] the row is inserted directly as FAILED (storage permission denied)
+     * Runs [precheck] (skipped when [initialError] is set), saves the choice for next time (an archive offers no
+     * choice, so it keeps the previous one), inserts the row and starts the queue. The row keeps the video container
+     * that is set now. With [initialError] the row is inserted directly as FAILED (storage permission denied)
      * and the queue is not started.
      */
     suspend operator fun invoke(
@@ -64,7 +67,7 @@ class EnqueueDownloadUseCase @Inject constructor(
             precheck(info, choice, estimatedBytes, force)?.let { return it }
         }
         try {
-            preferencesRepository.setLastChoice(choice)
+            if (info.archiveType == null) preferencesRepository.setLastChoice(choice)
             val id = downloadRepository.enqueue(
                 info = info,
                 // File hosts store their canonical page and hand a direct file URL to the engine.
@@ -72,6 +75,7 @@ class EnqueueDownloadUseCase @Inject constructor(
                 normalizedUrl = info.engineUrl ?: link.normalizedUrl,
                 choice = choice,
                 initialError = initialError,
+                videoContainer = preferencesRepository.preferences.first().videoContainer,
             )
             if (initialError == null) scheduler.start()
             return EnqueueResult.Enqueued(id)

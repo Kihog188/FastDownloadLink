@@ -8,6 +8,7 @@ import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.Platform
+import com.fdv.videodownloader.core.model.VideoContainer
 
 internal inline fun <reified T : Enum<T>> String?.toEnumOrNull(): T? =
     this?.let { name -> enumValues<T>().firstOrNull { it.name == name } }
@@ -43,6 +44,8 @@ fun DownloadItemEntity.asModel(): DownloadItem = DownloadItem(
     createdAt = createdAt,
     startedAt = startedAt,
     completedAt = completedAt,
+    videoContainer = videoContainer.toEnumOrNull<VideoContainer>() ?: VideoContainer.MP4,
+    archiveType = archiveType,
 )
 
 internal data class ChoiceColumns(val type: String, val height: Int?, val audio: String?)
@@ -61,6 +64,7 @@ internal fun newEntity(
     choice: FormatChoice,
     initialError: ErrorCode?,
     now: Long,
+    videoContainer: VideoContainer = VideoContainer.MP4,
 ): DownloadItemEntity {
     val c = choice.columns()
     return DownloadItemEntity(
@@ -90,5 +94,7 @@ internal fun newEntity(
         createdAt = now,
         startedAt = null,
         completedAt = null,
+        videoContainer = videoContainer.name,
+        archiveType = info.archiveType,
     )
 }

@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +41,7 @@ import com.fdv.videodownloader.R
 import com.fdv.videodownloader.core.designsystem.component.FdvSnackbar
 import com.fdv.videodownloader.core.designsystem.icon.FdvIcons
 import com.fdv.videodownloader.core.designsystem.util.FdvMessenger
+import com.fdv.videodownloader.feature.downloads.R as DownloadsR
 import com.fdv.videodownloader.feature.downloads.navigation.DownloadsDestination
 import com.fdv.videodownloader.feature.downloads.navigation.DownloadsStartTab
 import com.fdv.videodownloader.feature.home.navigation.HomeDestination
@@ -81,6 +83,7 @@ fun FdvApp(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val messenger = remember(snackbarHostState, scope) {
         FdvMessenger { message, actionLabel, onAction ->
             scope.launch {
@@ -115,6 +118,10 @@ fun FdvApp(
                     focusItemId = request.focusItemId ?: DownloadsDestination.NO_ITEM,
                 ),
             )
+            AppNavRequest.NoAppToOpen -> {
+                navController.navigateToDownloadsFresh(DownloadsDestination(startTab = DownloadsStartTab.COMPLETED))
+                messenger.show(context.getString(DownloadsR.string.downloads_snack_no_app), null, null)
+            }
         }
         navRequests.consume(request)
     }

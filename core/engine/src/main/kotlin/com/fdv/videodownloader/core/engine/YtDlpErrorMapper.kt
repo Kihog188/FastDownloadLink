@@ -1,5 +1,6 @@
 package com.fdv.videodownloader.core.engine
 
+import com.fdv.videodownloader.core.common.redactUrls
 import com.fdv.videodownloader.core.model.ErrorCode
 
 /**
@@ -117,10 +118,11 @@ object YtDlpErrorMapper {
         return if (lines.isEmpty()) message else lines.joinToString("\n")
     }
 
-    /** Shortens a raw engine log for Room / ErrorLogStore. Keeps the tail, where yt-dlp prints the ERROR line. */
+    /** Shortens a raw engine log for Room / ErrorLogStore. URLs keep only their host. Keeps the
+     *  tail, where yt-dlp prints the ERROR line. */
     fun shorten(message: String?, maxChars: Int = 2_048): String? {
         if (message == null) return null
-        val trimmed = message.trim()
+        val trimmed = redactUrls(message).trim()
         return if (trimmed.length <= maxChars) trimmed else "…" + trimmed.takeLast(maxChars - 1)
     }
 }

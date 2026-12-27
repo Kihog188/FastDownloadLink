@@ -186,6 +186,73 @@ class FileStorageTest {
         assertEquals("video/mp4", FileNames.mimeType(FileNames.savedExtension("unknown_video"), isAudio = false))
     }
 
+    @Test
+    fun `archive mime types prefer the system and fall back to a table`() {
+        assertEquals("application/rar", FileNames.archiveMimeType("RAR") { if (it == "rar") "application/rar" else null })
+        assertEquals("application/vnd.rar", FileNames.archiveMimeType("RAR") { null })
+        assertEquals("application/x-7z-compressed", FileNames.archiveMimeType("7Z") { null })
+        assertEquals("application/zip", FileNames.archiveMimeType("ZIP") { null })
+        listOf("TAR", "GZ", "TGZ", "BZ2", "XZ", "ZST").forEach {
+            assertFalse(it, FileNames.archiveMimeType(it) { null } == FileNames.BINARY_MIME)
+        }
+    }
+
+    @Test
+    fun `a numbered copy is told from the exact name`() {
+        assertTrue(FileNames.isNumberedCopy("x.rar", "x (1).rar"))
+        assertTrue(FileNames.isNumberedCopy("x.7z.001", "x.7z (12).001"))
+        assertTrue(FileNames.isNumberedCopy("x.tar.gz", "x (3).tar.gz"))
+        assertTrue(FileNames.isNumberedCopy("a (1).zip", "a (1) (1).zip"))
+        assertFalse(FileNames.isNumberedCopy("a (1).zip", "a (1).zip"))
+        assertFalse(FileNames.isNumberedCopy("x.7z.001", "x.7z.001.7z"))
+        assertEquals(listOf("", "1", "2"), FileNames.numberedFolders.take(3))
+        assertEquals("99", FileNames.numberedFolders.last())
+    }
+
+    @Test
+    fun `a taken name moves on through every later folder`() {
+        val tried = mutableListOf<String>()
+        val name = FileNames.restoreName("x.rar", "x (1).rar", folderIndex = 1) { folder ->
+            tried += folder
+            if (folder == "42") "x.rar" else "x (1).rar"
+        }
+        assertEquals("x.rar", name)
+        assertEquals((2..42).map { it.toString() }, tried)
+
+        tried.clear()
+        assertEquals("x (1).rar", FileNames.restoreName("x.rar", "x (1).rar", folderIndex = 0) { tried += it; null })
+        assertEquals((1..99).map { it.toString() }, tried)
+    }
+
+    @Test
+    fun `a changed name is first restored in its own folder`() {
+        val tried = mutableListOf<String>()
+        assertEquals("x.rar", FileNames.restoreName("x.rar", "x", folderIndex = 2) { tried += it; "x.rar" })
+        assertEquals(listOf("2"), tried)
+
+        tried.clear()
+        val taken = FileNames.restoreName("x.rar", "x", folderIndex = 2) { tried += it; if (it == "2") "x (1).rar" else "x.rar" }
+        assertEquals("x.rar", taken)
+        assertEquals(listOf("2", "3"), tried)
+
+        tried.clear()
+        assertEquals("x", FileNames.restoreName("x.rar", "x", folderIndex = 2) { tried += it; null })
+        assertEquals(listOf("2"), tried)
+        assertEquals("x.rar", FileNames.restoreName("x.rar", "x.rar", folderIndex = 2) { error("must not rename") })
+    }
+
+    @Test
+    fun `unfinished files are matched by owner, pending state and folder`() {
+        assertEquals(
+            "owner_package_name = ? AND is_pending = 1 AND relative_path LIKE ?",
+            AndroidMediaStoreSaver.UNFINISHED_SELECTION,
+        )
+        assertEquals(
+            listOf("com.example.app", "Download/FastDL/%"),
+            AndroidMediaStoreSaver.unfinishedArgs("com.example.app", "Download").toList(),
+        )
+    }
+
     // ---- Converted files and the done/ / conv/ layout ----------------------------------------------
 
     @Test

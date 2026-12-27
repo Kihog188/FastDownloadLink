@@ -15,11 +15,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -28,12 +32,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import com.fdv.videodownloader.core.designsystem.icon.FdvIcons
 import com.fdv.videodownloader.core.designsystem.theme.FdvSize
 import com.fdv.videodownloader.core.designsystem.theme.FdvSpacing
 import com.fdv.videodownloader.core.designsystem.theme.tabular
+import com.fdv.videodownloader.core.designsystem.util.FdvPreviewSurface
+import com.fdv.videodownloader.core.designsystem.util.FdvPreviews
 
 /**
  * Small top app bar: `surface`, never changes color on scroll, no elevation, no actions.
@@ -113,6 +123,66 @@ fun FdvSettingItem(
         if (trailing != null) {
             trailing()
         }
+    }
+}
+
+/**
+ * Settings-style row with a switch at the end. The whole row is one toggle target with Role.Switch; the switch itself
+ * is not clickable, so accessibility services stop once and read label, role and state.
+ *
+ * [checked] null = value not known yet: the label shows, the place of the switch stays empty and taps do nothing.
+ */
+@Composable
+fun FdvSwitchItem(
+    label: String,
+    checked: Boolean?,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = FdvSize.settingRowHeight)
+            .then(
+                if (checked != null) {
+                    Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = FdvSpacing.space4, vertical = FdvSpacing.space3),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(FdvSpacing.space4))
+        if (checked != null) {
+            Switch(checked = checked, onCheckedChange = null, colors = FdvSwitchItemDefaults.colors())
+        } else {
+            Spacer(Modifier.size(FdvSwitchItemDefaults.switchSize))
+        }
+    }
+}
+
+object FdvSwitchItemDefaults {
+    /** Size of the Material switch, reserved while the value is not known. */
+    val switchSize = DpSize(width = 52.dp, height = 32.dp)
+
+    @Composable
+    fun colors(): SwitchColors {
+        val colors = MaterialTheme.colorScheme
+        return SwitchDefaults.colors(
+            checkedThumbColor = colors.onPrimary,
+            checkedTrackColor = colors.primary,
+            checkedBorderColor = colors.primary,
+            uncheckedThumbColor = colors.outline,
+            uncheckedTrackColor = colors.surfaceContainerHighest,
+            uncheckedBorderColor = colors.outline,
+        )
     }
 }
 
@@ -229,6 +299,32 @@ fun FdvDownloadRow(
     }
 }
 
+/**
+ * File type ("ZIP", "RAR") in place of the image of an [FdvThumbnail], centered, one line.
+ * Hidden from accessibility services: the file name next to it already ends with the type.
+ */
+@Composable
+fun FdvFileType(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelLarge,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = style,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
 object FdvDownloadRowDefaults {
     val metaGap = FdvSpacing.space1 / 2
 }
@@ -311,5 +407,27 @@ fun FdvDialogRadioRow(
         RadioButton(selected = selected, onClick = null)
         Spacer(Modifier.width(FdvSpacing.space4))
         Text(text = label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+// --- Previews ------------------------------------------------------------------------------------
+
+@FdvPreviews
+@Composable
+private fun FdvSettingRowsPreview() = FdvPreviewSurface {
+    Column {
+        FdvSettingItem(label = "Video format", value = "MP4", onClick = {})
+        FdvSwitchItem(label = "Convert unplayable videos", checked = true, onCheckedChange = {})
+        FdvSwitchItem(label = "Convert unplayable videos", checked = false, onCheckedChange = {})
+        FdvSwitchItem(label = "Convert unplayable videos", checked = null, onCheckedChange = {})
+    }
+}
+
+@FdvPreviews
+@Composable
+private fun FdvFileTypePreview() = FdvPreviewSurface {
+    Column {
+        FdvDownloadRow(title = "Sample archive.zip", meta = "1.8 GB", thumbnail = { FdvFileType("ZIP") })
+        FdvDownloadRow(title = "Sample files.part1.rar", meta = "2.1 GB", dimmed = true, thumbnail = { FdvFileType("RAR") })
     }
 }

@@ -1,10 +1,15 @@
 package com.fdv.videodownloader.feature.settings.ui
 
 import androidx.compose.runtime.Immutable
+import com.fdv.videodownloader.core.model.AppLanguage
 import com.fdv.videodownloader.core.model.EngineUpdateState
+import com.fdv.videodownloader.core.model.VideoContainer
 
 // Presentation contract for Settings, Licenses and License detail.
 // Rows show label + value only. No copyright notice, no description lines.
+
+/** Bottom sheets of the Settings screen; at most one is open. */
+enum class SettingsPicker { LANGUAGE, VIDEO_FORMAT }
 
 @Immutable
 data class SettingsUiState(
@@ -13,12 +18,26 @@ data class SettingsUiState(
     /** InProgress -> value line "Checking…" + 20dp spinner in place of the button. */
     val engineUpdate: EngineUpdateState = EngineUpdateState.Idle,
     val appVersion: String = "",
+    /** null = not read yet: keep the row height, ignore taps. Same for the two values below. */
+    val language: AppLanguage? = null,
+    val videoContainer: VideoContainer? = null,
+    /** Re-encode videos the device cannot play. */
+    val autoConvert: Boolean? = null,
+    /** null = no sheet. */
+    val openPicker: SettingsPicker? = null,
 )
 
 sealed interface SettingsEvent {
     data object UpdateEngine : SettingsEvent
     data object OpenSourceCode : SettingsEvent
     data object OpenLicenses : SettingsEvent
+    data class OpenPicker(val picker: SettingsPicker) : SettingsEvent
+    data object DismissPicker : SettingsEvent
+    /** Closes the sheet; the current value changes nothing else. Sent after the sheet has finished hiding. */
+    data class SelectLanguage(val language: AppLanguage) : SettingsEvent
+    /** Closes the sheet; the current value changes nothing else. */
+    data class SelectVideoContainer(val container: VideoContainer) : SettingsEvent
+    data class SetAutoConvert(val enabled: Boolean) : SettingsEvent
 }
 
 sealed interface SettingsEffect {

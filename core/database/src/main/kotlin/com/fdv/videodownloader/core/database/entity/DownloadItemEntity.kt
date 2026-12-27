@@ -8,8 +8,8 @@ import androidx.room.PrimaryKey
 /**
  * One row of the download queue / history.
  *
- * Enum-like columns (`platform`, `status`, `choice_type`, `audio_container`, `error_code`) are stored
- * as the enum name in TEXT and parsed leniently in core:data, so a renamed or removed enum constant
+ * Enum-like columns (`platform`, `status`, `choice_type`, `audio_container`, `video_container`, `error_code`)
+ * are stored as the enum name in TEXT and parsed leniently in core:data, so a renamed or removed enum constant
  * never crashes reading old rows.
  */
 @Entity(
@@ -50,6 +50,10 @@ data class DownloadItemEntity(
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "started_at") val startedAt: Long?,
     @ColumnInfo(name = "completed_at") val completedAt: Long?,
+    /** Container chosen for a [CHOICE_VIDEO] row when it was added; other rows ignore it. */
+    @ColumnInfo(name = "video_container", defaultValue = "MP4") val videoContainer: String = "MP4",
+    /** "ZIP", "RAR"... for an archive, null for video and audio. */
+    @ColumnInfo(name = "archive_type") val archiveType: String? = null,
 ) {
     companion object {
         const val CHOICE_VIDEO = "VIDEO"

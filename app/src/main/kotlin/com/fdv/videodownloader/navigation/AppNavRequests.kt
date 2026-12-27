@@ -13,6 +13,9 @@ sealed interface AppNavRequest {
 
     /** Notification: Downloads, tab Active, optionally scrolled to [focusItemId]. */
     data class Downloads(val focusItemId: Long?) : AppNavRequest
+
+    /** "Download complete" was tapped but no app accepts the file: Downloads, tab Completed, with a message. */
+    data object NoAppToOpen : AppNavRequest
 }
 
 /**
@@ -20,6 +23,7 @@ sealed interface AppNavRequest {
  * Holds at most one pending request. The UI collects [pending], navigates, then calls [consume]:
  * - Home -> navController.navigateToHome(top-level options)
  * - Downloads(id) -> navController.navigateToDownloads(DownloadsDestination(DownloadsStartTab.ACTIVE, id ?: NO_ITEM))
+ * - NoAppToOpen -> the same with DownloadsStartTab.COMPLETED, then the snackbar
  */
 @Singleton
 class AppNavRequests @Inject constructor() {

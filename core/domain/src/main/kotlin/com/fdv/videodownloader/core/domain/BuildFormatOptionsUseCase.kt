@@ -25,10 +25,20 @@ import javax.inject.Inject
  * - Audio group is exactly one Original row for a direct audio file (no video format at all).
  * - With an Original row, preselection is Original unless the last choice was M4A/MP3 and that row exists.
  *   Without one, a last choice of Original counts as no previous choice.
+ *
+ * Archive: one Original row with the file size, outside both groups, whatever the last choice was.
  */
 class BuildFormatOptionsUseCase @Inject constructor() {
 
     operator fun invoke(info: MediaInfo, lastChoice: FormatChoice?): FormatOptions {
+        if (info.archiveType != null) {
+            return FormatOptions(
+                video = emptyList(),
+                audio = emptyList(),
+                preselected = FormatChoice.Original,
+                file = FormatOption(FormatChoice.Original, info.fileSizeBytes),
+            )
+        }
         val formats = info.formats
         val hasKnownHeight = formats.any { it.hasVideo && it.height != null }
         val unknownVideo = formats.filter { it.hasVideo && it.height == null }

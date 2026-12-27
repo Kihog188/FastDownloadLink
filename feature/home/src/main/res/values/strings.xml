@@ -20,6 +20,7 @@
     <string name="home_picker_selected_count" translatable="false">%1$d/%2$d</string>
     <string name="home_picker_cd_selected_count">Select all, %1$d of %2$d</string>
     <string name="home_picker_downloaded">Downloaded</string>
+    <string name="home_picker_unavailable">Unavailable</string>
 
     <!-- Format sheet -->
     <string name="home_format_group_video">Video</string>
@@ -31,6 +32,7 @@
 
     <!-- Already downloaded dialog -->
     <string name="home_dialog_already_downloaded">Already downloaded. Download again?</string>
+    <string name="home_dialog_already_downloaded_file">File already downloaded. Download again?</string>
     <string name="home_action_open">Open</string>
     <string name="home_action_download_again">Download again</string>
 

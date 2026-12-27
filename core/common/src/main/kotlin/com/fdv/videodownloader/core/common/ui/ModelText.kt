@@ -25,7 +25,7 @@ fun ErrorCode.messageRes(): Int = when (this) {
     ErrorCode.STORAGE_PERMISSION_DENIED -> R.string.error_storage_permission_denied
     ErrorCode.POSTPROCESS_ERROR -> R.string.error_postprocess
     ErrorCode.UNKNOWN -> R.string.error_unknown
-    ErrorCode.RATE_LIMITED -> R.string.error_rate_limited
+    ErrorCode.RATE_LIMITED, ErrorCode.FILE_LOCKED -> R.string.error_rate_limited
     ErrorCode.UNSUPPORTED_FILE -> R.string.error_unsupported_file
     ErrorCode.NO_MEDIA_IN_LIST -> R.string.error_no_media_in_list
 }

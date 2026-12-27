@@ -3,6 +3,7 @@ package com.fdv.videodownloader
 import com.fdv.videodownloader.core.common.di.ApplicationScope
 import com.fdv.videodownloader.core.common.di.Dispatcher
 import com.fdv.videodownloader.core.common.di.FdvDispatchers
+import com.fdv.videodownloader.core.common.locale.AppLanguageController
 import com.fdv.videodownloader.core.data.repository.EngineRepository
 import com.fdv.videodownloader.core.download.DownloadNotifier
 import com.fdv.videodownloader.core.domain.AutoUpdateEngineUseCase
@@ -18,7 +19,7 @@ import kotlinx.coroutines.launch
  * Process start work, all off the main thread so Home is interactive at once:
  * 1. Room reconciliation: DOWNLOADING/PROCESSING/CONVERTING -> INTERRUPTED, temp-dir sweep; the queue waits for it.
  * 2. Engine init (Python / yt-dlp / ffmpeg extraction), in parallel with 1.
- * 3. Notification channels.
+ * 3. Notification channels, renamed whenever the app language changes.
  * 4. Background yt-dlp update once 1 and 2 are done, when due (see [AutoUpdateEngineUseCase.isDue]). Silent: the
  *    outcome is ignored and a skipped or failed run is retried on the next launch.
  */
@@ -27,6 +28,7 @@ class AppInitializer @Inject constructor(
     private val queueManager: DownloadQueueManager,
     private val engineRepository: EngineRepository,
     private val notifier: DownloadNotifier,
+    private val appLanguage: AppLanguageController,
     private val autoUpdateEngine: AutoUpdateEngineUseCase,
     @ApplicationScope private val appScope: CoroutineScope,
     @Dispatcher(FdvDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -42,6 +44,6 @@ class AppInitializer @Inject constructor(
             reconcile.join()
             autoUpdateEngine()
         }
-        appScope.launch(ioDispatcher) { notifier.ensureChannels() }
+        appScope.launch(ioDispatcher) { appLanguage.effectiveTag.collect { notifier.ensureChannels() } }
     }
 }

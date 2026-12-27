@@ -1,5 +1,8 @@
 package com.fdv.videodownloader.core.download
 
+import com.fdv.videodownloader.core.data.repository.UserPreferences
+import com.fdv.videodownloader.core.data.repository.UserPreferencesRepository
+import com.fdv.videodownloader.core.data.storage.SpaceNeed
 import com.fdv.videodownloader.core.data.storage.StorageInfo
 import com.fdv.videodownloader.core.engine.convert.ChromaFormat
 import com.fdv.videodownloader.core.engine.convert.ConversionEvent
@@ -10,14 +13,28 @@ import com.fdv.videodownloader.core.engine.convert.SourceAudio
 import com.fdv.videodownloader.core.engine.convert.SourceVideo
 import com.fdv.videodownloader.core.engine.convert.VideoConverter
 import com.fdv.videodownloader.core.engine.convert.VideoSize
+import com.fdv.videodownloader.core.model.FormatChoice
+import com.fdv.videodownloader.core.model.VideoContainer
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
 
 internal class FakeStorage(var free: Long = Long.MAX_VALUE) : StorageInfo {
     override fun freeBytes(): Long = free
+    override fun fits(need: SpaceNeed): Boolean = need.fitsIn(free, free, sameVolume = true)
+}
+
+internal class FakePreferences : UserPreferencesRepository {
+    override val preferences = MutableStateFlow(UserPreferences(null, false, false, maxConcurrentDownloads = 2))
+    override suspend fun setLastChoice(choice: FormatChoice) = Unit
+    override suspend fun setNotificationPermissionAsked() = Unit
+    override suspend fun setStoragePermissionAsked() = Unit
+    override suspend fun setVideoContainer(container: VideoContainer) = Unit
+    override suspend fun setAutoConvert(enabled: Boolean) = preferences.update { it.copy(autoConvert = enabled) }
 }
 
 /** 4K HEVC Main10, 10.6 s: what the A22 cannot decode in hardware. */

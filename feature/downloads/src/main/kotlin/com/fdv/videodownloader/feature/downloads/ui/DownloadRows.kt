@@ -37,6 +37,7 @@ import com.fdv.videodownloader.core.common.ui.Formatters
 import com.fdv.videodownloader.core.common.ui.labelRes
 import com.fdv.videodownloader.core.common.ui.messageRes
 import com.fdv.videodownloader.core.designsystem.component.FdvDownloadRow
+import com.fdv.videodownloader.core.designsystem.component.FdvFileType
 import com.fdv.videodownloader.core.designsystem.component.FdvIconButton
 import com.fdv.videodownloader.core.designsystem.component.FdvLinearProgress
 import com.fdv.videodownloader.core.designsystem.component.FdvMenu
@@ -73,7 +74,7 @@ internal fun ActiveItemRow(
         title = item.title,
         meta = listOf(stringResource(item.platform.labelRes()), item.choice.label()).joinToString(META_SEPARATOR),
         modifier = modifier.testTag(DownloadsTestTags.activeRow(item.id)),
-        thumbnail = { Thumbnail(item.thumbnailUrl) },
+        thumbnail = { Thumbnail(item.thumbnailUrl, item.archiveType) },
         trailing = {
             FdvIconButton(
                 icon = FdvIcons.Close,
@@ -253,7 +254,7 @@ internal fun CompletedItemRow(
                 onLongClick = { menuOpen = true },
             )
             .testTag(DownloadsTestTags.completedRow(item.id)),
-        thumbnail = { Thumbnail(item.thumbnailUrl) },
+        thumbnail = { Thumbnail(item.thumbnailUrl, item.archiveType) },
         trailing = {
             Box {
                 FdvIconButton(
@@ -296,8 +297,10 @@ internal fun CompletedItemRow(
 }
 
 @Composable
-private fun Thumbnail(url: String?) {
-    if (url != null) {
+private fun Thumbnail(url: String?, archiveType: String?) {
+    if (archiveType != null) {
+        FdvFileType(archiveType)
+    } else if (url != null) {
         AsyncImage(
             model = url,
             contentDescription = null, // decorative: the title is next to it

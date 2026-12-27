@@ -77,7 +77,70 @@ class PixeldrainMapperTest {
 
     @Test
     fun `non media file is UNSUPPORTED_FILE`() {
-        expect(ErrorCode.UNSUPPORTED_FILE) { PixeldrainMapper.file(fileFixture("pixeldrain-file-zip.json")) }
+        val zip = fileFixture("pixeldrain-file-zip.json")
+        listOf("setup.apk", "tool.exe", "notes.pdf", "lib.jar").forEach { name ->
+            expect(ErrorCode.UNSUPPORTED_FILE) { PixeldrainMapper.file(zip.copy(name = name)) }
+        }
+        expect(ErrorCode.UNSUPPORTED_FILE) { PixeldrainMapper.file(zip.copy(name = "archive", mimeType = "application/octet-stream")) }
+    }
+
+    @Test
+    fun `archive keeps its full name and has no thumbnail and no formats`() {
+        val info = PixeldrainMapper.file(fileFixture("pixeldrain-file-zip.json"))
+        assertEquals("archive.zip", info.title)
+        assertEquals("ZIP", info.archiveType)
+        assertEquals(5_000_000L, info.fileSizeBytes)
+        assertNull(info.thumbnailUrl)
+        assertTrue(info.formats.isEmpty())
+        assertTrue(info.directFile)
+        assertTrue(info.available)
+        assertEquals("https://pixeldrain.com/api/file/Zip00abc", info.engineUrl)
+    }
+
+    @Test
+    fun `the name decides before the mime type`() {
+        val base = fileFixture("pixeldrain-file-zip.json")
+        val part = PixeldrainMapper.file(base.copy(name = "Sample.7z.002", mimeType = "application/octet-stream"))
+        assertEquals("7Z", part.archiveType)
+        assertEquals("Sample.7z.002", part.title)
+        assertEquals("RAR", PixeldrainMapper.file(base.copy(name = "Sample.rar", mimeType = "video/mp4")).archiveType)
+        assertNull(PixeldrainMapper.file(base.copy(name = "Sample.mp4", mimeType = "video/mp4")).archiveType)
+        assertNull(PixeldrainMapper.file(base.copy(name = "Episode 1.2", mimeType = "video/mp4")).archiveType)
+        assertEquals("ZIP", PixeldrainMapper.file(base.copy(name = "Version 1.2", mimeType = "application/zip")).archiveType)
+    }
+
+    @Test
+    fun `a single locked archive is RATE_LIMITED`() {
+        expect(ErrorCode.RATE_LIMITED) { PixeldrainMapper.file(fileFixture("pixeldrain-file-zip.json").copy(canDownload = false)) }
+    }
+
+    @Test
+    fun `list keeps archives that cannot be downloaded and hides such media files`() {
+        val base = listFixture("pixeldrain-list.json")
+        val clip = base.files.first()
+        val rar = clip.copy(mimeType = "application/octet-stream")
+        val files = listOf(
+            rar.copy(id = "Part0001", name = "Sample.part1.rar", size = 10),
+            clip.copy(id = "Lock0001", canDownload = false),
+            rar.copy(id = "Part0002", name = "Sample.part2.rar", size = 20, availability = "file_rate_limited_captcha_required"),
+            clip.copy(id = "Clip0001", size = 5),
+        )
+        val list = (PixeldrainMapper.list(base.copy(files = files), "ListId01") as LinkContent.FileList).list
+        assertEquals(listOf("Part0001", "Part0002", "Clip0001"), list.items.map(MediaInfo::id))
+        assertEquals(listOf(true, false, true), list.items.map(MediaInfo::available))
+        assertEquals(2, list.fileCount)
+        assertEquals(15L, list.totalBytes)
+        // One usable file next to a locked archive is still a list.
+        val two = PixeldrainMapper.list(base.copy(files = files.take(3)), "ListId01")
+        assertEquals(2, (two as LinkContent.FileList).list.items.size)
+        expect(ErrorCode.RATE_LIMITED) { PixeldrainMapper.list(base.copy(files = files.subList(1, 3)), "ListId01") }
+    }
+
+    @Test
+    fun `list with one archive is a single item`() {
+        val base = listFixture("pixeldrain-list.json")
+        val content = PixeldrainMapper.list(base.copy(files = listOf(base.files[1])), "ListId01")
+        assertEquals("extras.zip", (content as LinkContent.Single).info.title)
     }
 
     @Test
@@ -183,15 +246,15 @@ class PixeldrainMapperTest {
     }
 
     @Test
-    fun `list keeps downloadable media files in api order`() {
+    fun `list keeps supported files in api order`() {
         val content = PixeldrainMapper.list(listFixture("pixeldrain-list.json"), "ListId01")
         val list = (content as LinkContent.FileList).list
         assertEquals("ListId01", list.id)
         assertEquals("Sample list 2024", list.title)
         assertEquals(Platform.PIXELDRAIN, list.platform)
-        assertEquals(listOf("Fi1eAAAA", "Fi1eDDDD"), list.items.map(MediaInfo::id))
-        assertEquals(listOf("01.01 Sample clip (A)", "01.02 Sample clip (B)"), list.items.map(MediaInfo::title))
-        assertEquals(312_000_000L, list.totalBytes)
+        assertEquals(listOf("Fi1eAAAA", "Zip0BBBB", "Fi1eDDDD"), list.items.map(MediaInfo::id))
+        assertEquals(listOf("01.01 Sample clip (A)", "extras.zip", "01.02 Sample clip (B)"), list.items.map(MediaInfo::title))
+        assertEquals(315_000_000L, list.totalBytes)
         assertEquals("https://pixeldrain.com/api/file/Fi1eAAAA/thumbnail", list.thumbnailUrl)
         assertTrue(list.items.all { it.canonicalUrl != null && it.engineUrl != null })
     }
@@ -232,6 +295,7 @@ class PixeldrainMapperTest {
         fun code(http: Int, value: String? = null) = PixeldrainMapper.failure(PixeldrainResponse.Failure(http, value, null), "file=x").code
         assertEquals(ErrorCode.PRIVATE_OR_REMOVED, code(404))
         assertEquals(ErrorCode.PRIVATE_OR_REMOVED, code(200, "not_found"))
+        assertEquals(ErrorCode.PRIVATE_OR_REMOVED, code(451))
         assertEquals(ErrorCode.RATE_LIMITED, code(429))
         assertEquals(ErrorCode.RATE_LIMITED, code(403, "file_rate_limited_captcha_required"))
         assertEquals(ErrorCode.NETWORK, code(502))

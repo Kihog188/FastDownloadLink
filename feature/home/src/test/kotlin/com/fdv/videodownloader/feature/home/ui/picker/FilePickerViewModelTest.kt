@@ -14,6 +14,7 @@ import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.MediaInfo
 import com.fdv.videodownloader.core.model.MediaList
 import com.fdv.videodownloader.core.model.Platform
+import com.fdv.videodownloader.core.model.VideoContainer
 import com.fdv.videodownloader.feature.home.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -59,6 +60,8 @@ class FilePickerViewModelTest {
     private var storagePermissionAsked = false
     private val prefs = object : UserPreferencesRepository {
         override val preferences = MutableStateFlow(UserPreferences(null, false, false, 2))
+        override suspend fun setVideoContainer(container: VideoContainer) = Unit
+        override suspend fun setAutoConvert(enabled: Boolean) = Unit
         override suspend fun setLastChoice(choice: FormatChoice) = error("must not save a choice")
         override suspend fun setNotificationPermissionAsked() = Unit
         override suspend fun setStoragePermissionAsked() {
@@ -230,5 +233,29 @@ class FilePickerViewModelTest {
         assertEquals(1_000, vm.state.totalCount)
         vm.onEvent(FilePickerEvent.ToggleAll)
         assertEquals(1_000, vm.state.selectedCount)
+    }
+
+    @Test
+    fun `files that cannot be downloaded are never selected, counted or added`() = runTest {
+        val locked = file("b", 200).copy(archiveType = "ZIP", available = false)
+        val zip = file("c", 300).copy(archiveType = "ZIP")
+        every { mediaRepo.cachedList("mixed") } returns
+            MediaList("mixed", "Mixed", Platform.PIXELDRAIN, listOf(file("a", 100), locked, zip))
+        coEvery { enqueueList.precheck(any()) } returns null
+        coEvery { enqueueList(any(), null) } returns EnqueueListResult.Enqueued(listOf(1, 2))
+        val vm = viewModel(listId = "mixed")
+        assertEquals(listOf(false, true, true), vm.state.files.map { it.isArchive })
+        assertEquals(listOf(true, false, true), vm.state.files.map { it.available })
+        assertEquals(2, vm.state.totalCount)
+
+        vm.onEvent(FilePickerEvent.ToggleFile("b"))
+        assertTrue(vm.state.files.none { it.selected })
+
+        vm.onEvent(FilePickerEvent.ToggleAll)
+        assertEquals(SelectAllState.ON, vm.state.selectAll)
+        assertEquals(listOf(true, false, true), vm.state.files.map { it.selected })
+
+        vm.onEvent(FilePickerEvent.Download)
+        coVerify { enqueueList(listOf(file("a", 100), zip), null) }
     }
 }

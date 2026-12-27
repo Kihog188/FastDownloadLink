@@ -18,7 +18,9 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FdvDatabase =
-        Room.databaseBuilder(context, FdvDatabase::class.java, FdvDatabase.NAME).build()
+        Room.databaseBuilder(context, FdvDatabase::class.java, FdvDatabase.NAME)
+            .addMigrations(*FdvDatabase.MIGRATIONS)
+            .build()
 
     @Provides
     fun provideDownloadItemDao(database: FdvDatabase): DownloadItemDao = database.downloadItemDao()

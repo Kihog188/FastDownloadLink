@@ -374,6 +374,8 @@ private val sampleActive = listOf(
         errorCode = ErrorCode.RATE_LIMITED, inlineAction = InlineAction.RETRY,
     ),
     active(8, "01.02 Sample clip (B)", DownloadStatus.QUEUED, Platform.PIXELDRAIN, FormatChoice.Original),
+    active(16, "Sample archive.zip", DownloadStatus.DOWNLOADING, Platform.PIXELDRAIN, FormatChoice.Original, progress = 0.3f)
+        .copy(archiveType = "ZIP"),
 )
 
 private val sampleCompleted = listOf(
@@ -383,6 +385,10 @@ private val sampleCompleted = listOf(
             CompletedItemUi(10, "Dạo phố cổ buổi sáng cuối tuần", Platform.TIKTOK, null, FormatChoice.Video(1080), 24_600_000, false),
             CompletedItemUi(11, "Cách pha cà phê phin tại nhà cho người mới bắt đầu", Platform.YOUTUBE, null, FormatChoice.Video(1080), 142_000_000, false),
             CompletedItemUi(14, "01.03 Sample clip (C)", Platform.PIXELDRAIN, null, FormatChoice.Original, 97_400_000, false),
+            CompletedItemUi(
+                17, "Sample files.part1.rar", Platform.PIXELDRAIN, null, FormatChoice.Original, 1_800_000_000, false,
+                archiveType = "RAR",
+            ),
         ),
     ),
     CompletedGroup(
@@ -390,6 +396,10 @@ private val sampleCompleted = listOf(
         listOf(
             CompletedItemUi(12, "Bài giảng nhập môn xác suất – Buổi 2", Platform.YOUTUBE, null, FormatChoice.Audio(AudioContainer.MP3), 52_800_000, false),
             CompletedItemUi(13, "Mẹo gấp quần áo gọn", Platform.INSTAGRAM, null, FormatChoice.Video(720), null, true),
+            CompletedItemUi(
+                18, "Sample backup.7z", Platform.PIXELDRAIN, null, FormatChoice.Original, null, true,
+                archiveType = "7Z",
+            ),
         ),
     ),
 )

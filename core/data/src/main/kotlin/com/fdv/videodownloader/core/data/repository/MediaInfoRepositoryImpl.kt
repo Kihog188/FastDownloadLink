@@ -43,15 +43,16 @@ class MediaInfoRepositoryImpl @Inject constructor(
     override fun cachedList(listId: String): MediaList? = listCache.get(listId)
 
     private suspend fun fetchFromEngine(url: String) = try {
-        // While the engine initialises the UI just shows loading; the 30 s budget starts once READY.
-        // Init failed earlier: try again on this user action, outside the 30 s budget.
+        // While the engine initialises the UI just shows loading; the time budget starts once READY.
+        // Init failed earlier: try again on this user action, outside the budget.
         if (engine.state.first { it != EngineState.INITIALIZING } == EngineState.FAILED) {
             engine.initialize()
             if (engine.state.value != EngineState.READY) throw FdvException(ErrorCode.UNKNOWN, "engine init failed")
         }
         // Timing out cancels fetchInfo, which destroys the yt-dlp process.
-        withTimeoutOrNull(FETCH_TIMEOUT_MS) { engine.fetchInfo(url) }
-            ?: throw FdvException(ErrorCode.TIMEOUT, "info timeout after ${FETCH_TIMEOUT_MS / 1000}s")
+        val timeoutMs = engine.infoTimeoutMs(url)
+        withTimeoutOrNull(timeoutMs) { engine.fetchInfo(url) }
+            ?: throw FdvException(ErrorCode.TIMEOUT, "info timeout after ${timeoutMs / 1000}s")
     } catch (e: CancellationException) {
         throw e
     } catch (e: FdvException) {

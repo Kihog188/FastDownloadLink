@@ -6,6 +6,7 @@ import com.fdv.videodownloader.core.model.DownloadItem
 import com.fdv.videodownloader.core.model.ErrorCode
 import com.fdv.videodownloader.core.model.FormatChoice
 import com.fdv.videodownloader.core.model.MediaInfo
+import com.fdv.videodownloader.core.model.VideoContainer
 import kotlinx.coroutines.flow.Flow
 
 interface DownloadRepository {
@@ -24,6 +25,7 @@ interface DownloadRepository {
      * Inserts a row and returns its id. Does not start the service.
      * [initialError] != null inserts the row directly as FAILED with that code (Android 8-9 storage
      * permission denied: the item still appears in the list with "Open settings").
+     * [videoContainer] is stored with the row, so later changes of the setting do not affect it.
      */
     suspend fun enqueue(
         info: MediaInfo,
@@ -31,6 +33,7 @@ interface DownloadRepository {
         normalizedUrl: String,
         choice: FormatChoice,
         initialError: ErrorCode? = null,
+        videoContainer: VideoContainer = VideoContainer.MP4,
     ): Long
 
     /** Inserts all rows in one transaction, in list order, and returns their ids. Does not start the service. */

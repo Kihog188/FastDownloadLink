@@ -2,7 +2,9 @@ package com.fdv.videodownloader.core.download
 
 import com.fdv.videodownloader.core.common.PermissionChecker
 import com.fdv.videodownloader.core.common.di.ApplicationScope
+import com.fdv.videodownloader.core.data.archive.ArchiveDownloader
 import com.fdv.videodownloader.core.data.log.ErrorLogStore
+import com.fdv.videodownloader.core.data.pixeldrain.PixeldrainLimitClassifier
 import com.fdv.videodownloader.core.data.queue.DownloadQueueStore
 import com.fdv.videodownloader.core.data.queue.QueuedDownload
 import com.fdv.videodownloader.core.data.repository.UserPreferencesRepository
@@ -10,6 +12,7 @@ import com.fdv.videodownloader.core.data.scheduler.DownloadScheduler
 import com.fdv.videodownloader.core.data.scheduler.EngineLock
 import com.fdv.videodownloader.core.data.storage.MediaStoreSaver
 import com.fdv.videodownloader.core.data.storage.TempFileStore
+import com.fdv.videodownloader.core.data.storage.isNoSpace
 import com.fdv.videodownloader.core.engine.DownloadEngine
 import com.fdv.videodownloader.core.engine.EngineDownloadEvent
 import com.fdv.videodownloader.core.engine.EngineDownloadRequest
@@ -74,12 +77,17 @@ data class RunningDownload(
  * - Does not start new downloads while EngineLock is held by an engine update.
  * - A Pixeldrain row FAILED with RATE_LIMITED holds back the other queued Pixeldrain rows (filtered by the
  *   store, so the rule survives process death). Rows of other platforms keep running. Only the first failure of
- *   such a limit posts a "failed" notification.
+ *   such a limit posts a "failed" notification. A file that is refused by itself fails with FILE_LOCKED or
+ *   PRIVATE_OR_REMOVED and holds back nothing.
+ * - An archive is downloaded by [ArchiveDownloader] instead of the engine and saved unchanged; everything else is
+ *   the same.
  */
 @Singleton
 class DownloadQueueManager @Inject constructor(
     private val store: DownloadQueueStore,
     private val engine: DownloadEngine,
+    private val archiveDownloader: ArchiveDownloader,
+    private val limitClassifier: PixeldrainLimitClassifier,
     private val saver: MediaStoreSaver,
     private val tempFiles: TempFileStore,
     private val conversionStep: ConversionStep,
@@ -172,11 +180,15 @@ class DownloadQueueManager @Inject constructor(
     override suspend fun cancel(id: Long): Unit = withContext(NonCancellable) {
         if (store.cancelIfQueued(id)) {
             tempFiles.delete(id)
+            store.discardSavedInfo(id)
             return@withContext
         }
         val job = mutex.withLock { jobs[id] }
         job?.cancelAndJoin()
-        if (store.markCanceled(id)) tempFiles.delete(id)
+        if (store.markCanceled(id)) {
+            tempFiles.delete(id)
+            store.discardSavedInfo(id)
+        }
     }
 
     override suspend fun cancelAll(): Unit = withContext(NonCancellable) {
@@ -246,19 +258,25 @@ class DownloadQueueManager @Inject constructor(
                 onConverting = { enterConverting(id) },
                 onProgress = { fraction -> updateRunning(id) { it.withConversionProgress(fraction) } },
             )
-            val saved = saver.save(toSave, item.title, item.choice, nameExt)
+            val archiveType = item.archiveType
+            val saved = if (archiveType != null) {
+                saver.saveArchive(toSave, item.title, archiveType)
+            } else {
+                saver.save(toSave, item.title, item.choice, nameExt)
+            }
             // The file is already in the gallery: finish the bookkeeping even if a cancel arrives now, otherwise
             // the row would become CANCELED and the saved file would be orphaned.
             withContext(NonCancellable) {
                 if (store.markCompleted(id, saved, clock.millis())) {
                     tempFiles.delete(id)
                     notifier.notifyCompleted(item, saved)
+                    store.discardSavedInfo(id)
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: FdvException) {
-            fail(item, e.code, e.detail)
+            fail(item, limitScope(item, e), e.detail)
         } catch (e: Exception) {
             fail(item, e.toErrorCode(), "${e.javaClass.simpleName}: ${e.message}")
         } finally {
@@ -270,22 +288,21 @@ class DownloadQueueManager @Inject constructor(
         }
     }
 
-    /** Runs the engine and moves its output to `done/`. */
+    /** The engine cannot tell why a file host refused a file, except for HTTP 429, which concerns every file. */
+    private suspend fun limitScope(item: DownloadItem, e: FdvException): ErrorCode {
+        val fileId = item.mediaId
+        val unclear = e.code == ErrorCode.RATE_LIMITED && item.platform == Platform.PIXELDRAIN && !item.isArchive &&
+            !HTTP_429.containsMatchIn(e.detail.orEmpty())
+        return if (unclear && fileId != null) limitClassifier.classify(fileId) else e.code
+    }
+
+    /** Runs the download and moves its output to `done/`. */
     private suspend fun download(task: QueuedDownload): File {
         val item = task.item
         val id = item.id
         var output: File? = null
         var lastPersist = clock.millis()
-        val request = EngineDownloadRequest(
-            processId = "dl-$id",
-            url = task.normalizedUrl,
-            choice = item.choice,
-            outputDir = tempFiles.dirFor(id),
-            rateLimitSignals = item.platform == Platform.PIXELDRAIN,
-            // Pixeldrain rows always point at /api/file/<id>, a plain file.
-            directFile = item.platform == Platform.PIXELDRAIN,
-        )
-        engine.download(request).collect { event ->
+        events(task).collect { event ->
             when (event) {
                 is EngineDownloadEvent.Progress -> {
                     updateRunning(id) { it.copy(progress = event.progress) }
@@ -301,6 +318,31 @@ class DownloadQueueManager @Inject constructor(
         }
         val file = output ?: throw FdvException(ErrorCode.UNKNOWN, "engine completed without a file")
         return tempFiles.keepFinished(id, file)
+    }
+
+    private fun events(task: QueuedDownload): Flow<EngineDownloadEvent> {
+        val item = task.item
+        val dir = tempFiles.dirFor(item.id)
+        if (item.isArchive) {
+            return archiveDownloader.download(
+                url = task.normalizedUrl,
+                fileId = item.mediaId.orEmpty(),
+                expectedBytes = item.totalBytes,
+                dir = dir,
+            )
+        }
+        return engine.download(
+            EngineDownloadRequest(
+                processId = "dl-${item.id}",
+                url = task.normalizedUrl,
+                choice = item.choice,
+                outputDir = dir,
+                rateLimitSignals = item.platform == Platform.PIXELDRAIN,
+                // Pixeldrain rows always point at /api/file/<id>, a plain file.
+                directFile = item.platform == Platform.PIXELDRAIN,
+                container = item.videoContainer,
+            ),
+        )
     }
 
     /** CONVERTING: determinate bar from the conversion (unknown until the first report); byte counters kept. */
@@ -364,14 +406,14 @@ class DownloadQueueManager @Inject constructor(
 
     private fun Exception.toErrorCode(): ErrorCode = when {
         this is SecurityException -> ErrorCode.STORAGE_PERMISSION_DENIED
-        this is IOException && generateSequence<Throwable>(this) { it.cause }
-            .any { it.message?.contains("ENOSPC") == true || it.message?.contains("No space left", true) == true } ->
-            ErrorCode.NO_SPACE
+        this is IOException && isNoSpace() -> ErrorCode.NO_SPACE
         else -> ErrorCode.UNKNOWN
     }
 
     companion object {
         /** Room gets byte counters every 5 s so an interrupted row still shows roughly where it stopped. */
         const val PERSIST_INTERVAL_MS = 5_000L
+
+        private val HTTP_429 = Regex("""\b429\b""")
     }
 }

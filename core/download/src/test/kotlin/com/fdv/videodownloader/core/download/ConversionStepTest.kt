@@ -30,6 +30,7 @@ class ConversionStepTest {
 
     private val converter = FakeConverter()
     private val storage = FakeStorage()
+    private val preferences = FakePreferences()
     private lateinit var tempFiles: TempFileStore
     private val logFile get() = File(tmp.root, "errors.log")
     private val log: String get() = if (logFile.exists()) logFile.readText() else ""
@@ -40,7 +41,7 @@ class ConversionStepTest {
     private fun TestScope.step(): ConversionStep {
         tempFiles = TempFileStore(tmp.newFolder("downloads"))
         val errorLog = ErrorLogStore(logFile, { "test" }, { null }, StandardTestDispatcher(testScheduler))
-        return ConversionStep(converter, storage, tempFiles, errorLog)
+        return ConversionStep(converter, storage, tempFiles, errorLog, preferences)
     }
 
     /** A finished download of item [id] in its done/ dir. */
@@ -72,6 +73,97 @@ class ConversionStepTest {
         assertTrue(ConversionStep.needsCheck(FormatChoice.Video(1080), File("a.mp4")))
         assertFalse(ConversionStep.needsCheck(FormatChoice.Original, File("a.flac")))
         assertFalse(ConversionStep.needsCheck(FormatChoice.Audio(AudioContainer.M4A), File("a.mp4")))
+    }
+
+    @Test
+    fun `archives are not probed`() = runTest {
+        converter.plan = { convertPlan(it) }
+        val step = step()
+        val file = finished(1, "archive.bin")
+        val archive = item(1, choice = FormatChoice.Original).copy(archiveType = "ZIP")
+        assertSame(file, step.prepare(archive, file, onConverting = { convertingCalls++ }, onProgress = {}))
+        assertTrue(converter.planned.isEmpty())
+        assertEquals(0, convertingCalls)
+    }
+
+    @Test
+    fun `nothing is probed while the setting is off`() = runTest {
+        converter.plan = { convertPlan(it) }
+        preferences.setAutoConvert(false)
+        val step = step()
+        listOf(FormatChoice.Original, FormatChoice.Video(1080), FormatChoice.Video(360)).forEach { choice ->
+            val file = finished(1, "a.mkv")
+            assertSame(file, step.run(1, file, choice))
+        }
+        assertTrue(converter.planned.isEmpty())
+        assertEquals(0, convertingCalls)
+        assertEquals("", log)
+    }
+
+    @Test
+    fun `turning the setting off while waiting for the turn keeps the source`() = runTest {
+        converter.plan = { convertPlan(it) }
+        converter.gate = CompletableDeferred()
+        val step = step()
+        val a = finished(1, "a.mkv")
+        val b = finished(2, "b.mkv")
+        val first = async { step.run(1, a) }
+        val second = async { step.run(2, b) }
+        runCurrent()
+
+        preferences.setAutoConvert(false)
+        runCurrent()
+
+        assertSame(a, first.await())
+        assertSame(b, second.await())
+        assertEquals(2, convertingCalls)
+        assertEquals(listOf(a), converter.started)
+    }
+
+    @Test
+    fun `turning the setting off while converting stops ffmpeg and keeps the source`() = runTest {
+        converter.plan = { convertPlan(it) }
+        converter.gate = CompletableDeferred()
+        val step = step()
+        val file = finished(1, "a.mkv")
+        val result = async { step.run(1, file) }
+        runCurrent()
+        assertEquals(listOf(file), converter.started)
+
+        preferences.setAutoConvert(false)
+        runCurrent()
+
+        assertTrue(result.isCompleted)
+        assertSame(file, result.await())
+        assertEquals("source", file.readText())
+        assertEquals(listOf(file), converter.cancelled)
+        assertFalse(tempFiles.conversionDirFor(1).exists())
+        assertEquals("", log)
+
+        // Turning it on again does not touch the finished item; the next one converts.
+        preferences.setAutoConvert(true)
+        converter.gate = null
+        val next = finished(2, "b.mkv")
+        assertEquals("converted.mp4", step.run(2, next).name)
+    }
+
+    @Test
+    fun `turning the setting off as the conversion ends leaves one complete file`() = runTest {
+        converter.plan = { convertPlan(it) }
+        converter.gate = CompletableDeferred()
+        val step = step()
+        val file = finished(1, "a.mkv")
+        val result = async { step.run(1, file) }
+        runCurrent()
+
+        converter.gate!!.complete(Result.success(Unit))
+        preferences.setAutoConvert(false)
+        runCurrent()
+
+        val kept = result.await()
+        assertEquals(listOf(kept), tempFiles.finishedDirFor(1).listFiles()!!.toList())
+        assertEquals(if (kept == file) "source" else "converted", kept.readText())
+        assertFalse(tempFiles.conversionDirFor(1).exists())
     }
 
     @Test

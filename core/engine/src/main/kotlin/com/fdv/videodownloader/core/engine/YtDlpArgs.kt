@@ -2,9 +2,13 @@ package com.fdv.videodownloader.core.engine
 
 import com.fdv.videodownloader.core.model.AudioContainer
 import com.fdv.videodownloader.core.model.FormatChoice
+import com.fdv.videodownloader.core.model.VideoContainer
 
 /** One yt-dlp command-line option, with an optional argument. */
 data class YtDlpOption(val name: String, val value: String? = null)
+
+/** Positional URLs plus options of one yt-dlp run. */
+data class YtDlpCommand(val urls: List<String>, val options: List<YtDlpOption>)
 
 /**
  * Builds yt-dlp options. Pure Kotlin so the produced lists are unit-tested.
@@ -17,17 +21,46 @@ object YtDlpArgs {
 
     const val OUTPUT_TEMPLATE = "%(id)s.%(ext)s"
 
-    fun infoOptions(): List<YtDlpOption> = listOf(
+    /** [extra]: options of the current attempt, see [ExtractionAttempts]. */
+    fun infoOptions(extra: List<YtDlpOption> = emptyList()): List<YtDlpOption> = listOf(
         YtDlpOption("-J"),
         YtDlpOption("--no-playlist"),
         YtDlpOption("--flat-playlist"),
         YtDlpOption("--no-warnings"),
         YtDlpOption("--socket-timeout", "15"),
-    )
+    ) + extra
+
+    /**
+     * One download run. With [infoJsonPath] (saved `-J` output) yt-dlp skips the extraction and takes the media
+     * from that file; [url] is then left out, otherwise it would be extracted and downloaded as well.
+     *
+     * [extra]: options of the current attempt, see [ExtractionAttempts]. They matter with [infoJsonPath] too: when the
+     * saved media is refused, yt-dlp extracts the page again within the same run.
+     */
+    fun downloadCommand(
+        url: String,
+        choice: FormatChoice,
+        outputDir: String,
+        directFile: Boolean = false,
+        infoJsonPath: String? = null,
+        container: VideoContainer = VideoContainer.MP4,
+        extra: List<YtDlpOption> = emptyList(),
+    ): YtDlpCommand {
+        val options = downloadOptions(choice, outputDir, directFile, container) + extra
+        return if (infoJsonPath == null) {
+            YtDlpCommand(listOf(url), options)
+        } else {
+            YtDlpCommand(emptyList(), options + YtDlpOption("--load-info-json", infoJsonPath))
+        }
+    }
 
     /** [directFile]: the URL is known to be one plain file (no HLS/DASH), see [formatOptions]. */
-    fun downloadOptions(choice: FormatChoice, outputDir: String, directFile: Boolean = false): List<YtDlpOption> =
-        commonDownloadOptions(outputDir) + formatOptions(choice, directFile)
+    fun downloadOptions(
+        choice: FormatChoice,
+        outputDir: String,
+        directFile: Boolean = false,
+        container: VideoContainer = VideoContainer.MP4,
+    ): List<YtDlpOption> = commonDownloadOptions(outputDir) + formatOptions(choice, directFile, container)
 
     private fun commonDownloadOptions(outputDir: String): List<YtDlpOption> = listOf(
         YtDlpOption("--no-playlist"),
@@ -50,6 +83,10 @@ object YtDlpArgs {
      * field is the smallest dimension, and `-S res:H` means "largest resolution not above H, otherwise the
      * smallest above", which is exactly the 1080p cap for both orientations. Codec preference is unchanged.
      *
+     * [container] only changes the wrapper of a video, never the streams that are picked. MKV needs two options:
+     * the merge option covers separate video and audio streams, the remux option covers a source that is one file.
+     * Both copy the streams. After a merge to MKV yt-dlp skips the remux.
+     *
      * Original: one format as delivered. `/` is only a fallback order, never a merge (`+`). No sorting, no merge,
      * no extraction.
      * - [directFile] (a plain file URL): format `b`, else `bv*`, else `ba`, with `--fixup never` so the bytes stay
@@ -61,14 +98,24 @@ object YtDlpArgs {
      * M4A ends with `/b` so a direct video file without an audio-only format can still be extracted;
      * sources with audio-only formats always match an earlier `ba` alternative.
      */
-    internal fun formatOptions(choice: FormatChoice, directFile: Boolean = false): List<YtDlpOption> = when (choice) {
+    internal fun formatOptions(
+        choice: FormatChoice,
+        directFile: Boolean = false,
+        container: VideoContainer = VideoContainer.MP4,
+    ): List<YtDlpOption> = when (choice) {
         is FormatChoice.Video -> {
             val height = choice.height.coerceAtMost(FormatChoice.MAX_VIDEO_HEIGHT)
-            listOf(
+            val streams = listOf(
                 YtDlpOption("-f", "bv*+ba/b"),
                 YtDlpOption("-S", "res:$height,vcodec:h264,acodec:aac,ext:mp4:m4a"),
-                YtDlpOption("--merge-output-format", "mp4"),
             )
+            streams + when (container) {
+                VideoContainer.MP4 -> listOf(YtDlpOption("--merge-output-format", "mp4"))
+                VideoContainer.MKV -> listOf(
+                    YtDlpOption("--merge-output-format", "mkv"),
+                    YtDlpOption("--remux-video", "mkv"),
+                )
+            }
         }
         is FormatChoice.Audio -> when (choice.container) {
             AudioContainer.M4A -> listOf(
